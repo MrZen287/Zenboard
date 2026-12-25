@@ -1,0 +1,180 @@
+package vn.labansung
+
+import android.graphics.*
+import android.view.*
+import kotlin.math.*
+
+/** Hiệu ứng khi bấm phím, vẽ trên một lớp phủ không nhận chạm nên không làm chậm phím. */
+class PressLayer(private val board:ViewGroup):View(board.context){
+ private class Fx(val kind:Int,val key:View,val x:Float,val y:Float,val box:RectF,val text:String,val seed:Int){
+  val start=frameTime()
+  /** Lúc nhấc tay, 0 là còn giữ. Chỉ bóng chữ cần biết. */
+  var freed=0L
+  var brief=false
+  var shine:Shader?=null
+ }
+ private val u=resources.displayMetrics.density
+ private val list=ArrayList<Fx>()
+ private val fill=Paint(Paint.ANTI_ALIAS_FLAG)
+ private val line=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE}
+ private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply{textAlign=Paint.Align.CENTER;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)}
+ private val rect=Rect()
+ private val hsv=floatArrayOf(0f,.72f,1f)
+ private var count=0
+ var dark=false
+ init{
+  importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
+  board.overlay.add(this)
+  board.addOnLayoutChangeListener{_,l,t,r,b,_,_,_,_->layout(0,0,r-l,b-t)}
+ }
+ fun clear(){list.clear();badge="";badgeShow.jump(0f);invalidate()}
+ /** Nhấc tay khỏi [key]: bóng chữ đang hiện bắt đầu tan. [brief] thì tan ngay, dù mới hiện. */
+ fun release(key:View,brief:Boolean=false){
+  val now=frameTime()
+  for(f in list)if(f.key===key){if(f.freed==0L)f.freed=now;if(brief)f.brief=true}
+  if(list.isNotEmpty())postInvalidateOnAnimation()
+ }
+ /** [x], [y] là chỗ ngón tay chạm, tính trong phím. [hold] thì bóng chữ ở lại tới khi gọi [release], không thì tự tan. */
+ fun play(kind:Int,key:View,x:Float,y:Float,text:String,hold:Boolean=false){
+  if(kind !in OVERLAY || !key.isAttachedToWindow || !android.animation.ValueAnimator.areAnimatorsEnabled())return
+  key.getDrawingRect(rect);board.offsetDescendantRectToMyCoords(key,rect)
+  if(list.size>=8)list.removeAt(0)
+  if(kind==BUBBLE)release(key)
+  list.add(Fx(kind,key,rect.left+x,rect.top+y,RectF(rect),text,count++).apply{if(!hold)freed=start+90_000_000L})
+  postInvalidateOnAnimation()
+ }
+ private fun hue(h:Float):Int{hsv[0]=(h%360+360)%360;return Color.HSVToColor(hsv)}
+ /** Viên chữ nhỏ trên một phím, cho biết kéo tới đâu rồi: đang chọn xóa mấy từ. */
+ private var badge=""
+ private var badgeKey:View?=null
+ private val badgeShow=Spring(0f)
+ private val badgePop=Spring(0f)
+ private var badgeOn=false
+ private var last=0L
+ /** Hiện [text] trên [key], chuỗi rỗng thì ẩn. */
+ fun tell(key:View,text:String){
+  if(text.isEmpty()){if(badgeOn){badgeOn=false;postInvalidateOnAnimation()};return}
+  if(badgeOn && badge==text && badgeKey===key)return
+ if(badgeOn)badgePop.v=3f
+  badge=text;badgeKey=key;badgeOn=true
+  if(!android.animation.ValueAnimator.areAnimatorsEnabled())badgeShow.jump(1f)
+  postInvalidateOnAnimation()
+ }
+ override fun onDraw(c:Canvas){
+  if(list.isEmpty() && !badgeOn && badgeShow.x==0f){last=0L;return}
+  val now=frameTime()
+  val dt=frameStep(last,now);last=now
+  var busy=false
+  val each=list.iterator()
+  while(each.hasNext()){
+   val f=each.next()
+   val age=(now-f.start)/1e9f
+   if(f.kind==BUBBLE){if(!bubble(c,f,age,now))each.remove() else if(age<.2f || f.freed!=0L)busy=true;continue}
+   val t=age/(if(f.kind==SPARK).55f else .46f)
+   if(t>=1f){each.remove();continue}
+   busy=true
+   paint(c,f,max(0f,t))
+  }
+  if(badge(c,dt))busy=true
+  if(busy)postInvalidateOnAnimation() else last=0L
+ }
+ private val spot=Matrix()
+ /** Quầng sáng dựng một lần rồi phóng to thu nhỏ, đổi khi đổi sáng tối. */
+ private var halo:Shader?=null
+ private var haloDark=false
+ private fun paint(c:Canvas,f:Fx,t:Float){
+  val out=1-(1-t).pow(3)
+  val fade=(255*(1-t)*(1-t)).toInt()
+  when(f.kind){
+   GLOW->{
+    if(halo==null || haloDark!=dark){
+     val color=if(dark)0xff8fc2ff.toInt() else 0xff3d86ff.toInt()
+     haloDark=dark;halo=RadialGradient(0f,0f,1f,intArrayOf(color,color and 0x66ffffff,color and 0xffffff),floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
+    }
+    val r=max(f.box.width().coerceAtMost(90*u),f.box.height())*(.6f+.35f*out)
+    spot.setScale(r,r);spot.postTranslate(f.x,f.box.centerY());halo!!.setLocalMatrix(spot)
+    fill.shader=halo;fill.alpha=(fade*.8f).toInt();c.drawCircle(f.x,f.box.centerY(),r,fill);fill.shader=null
+   }
+   RIPPLE->for(n in 0..1){
+    val q=(t-n*.16f)/.84f
+    if(q>0f){
+     line.shader=null;line.strokeWidth=(3.2f-2.2f*q)*u;line.color=if(dark)-1 else 0xff2f6bff.toInt();line.alpha=(200*(1-q)*(1-q)).toInt()
+     c.drawCircle(f.x,f.y,(6+58*(1-(1-q).pow(3)))*u,line)
+    }
+   }
+   SPARK->for(n in 0 until 12){
+    val a=(n*30+f.seed*17)*PI.toFloat()/180
+    val d=(14+((n*7+f.seed)%5)*6)*u*out
+    fill.color=hue(n*30f+f.seed*47);fill.alpha=fade
+    c.drawCircle(f.box.centerX()+cos(a)*d*1.25f,f.box.centerY()+sin(a)*d+22*u*t*t,(2.7f-1.7f*t)*u,fill)
+   }
+   NEON->{
+    val b=f.box;val h=f.seed*37f
+    line.strokeWidth=2.4f*u
+    line.shader=f.shine?:LinearGradient(b.left,b.top,b.right,b.bottom,intArrayOf(hue(h),hue(h+90),hue(h+200)),null,Shader.TileMode.CLAMP).also{f.shine=it}
+    for(n in 0..2){
+     val g=(-3f+n*2.4f+3*out)*u
+     line.alpha=(fade*(1f-.32f*n)).toInt()
+     c.drawRoundRect(b.left-g,b.top-g,b.right+g,b.bottom+g,11*u+g,11*u+g,line)
+    }
+    line.shader=null
+   }
+  }
+ }
+ /** Bóng chữ ở lại chừng nào ngón tay còn giữ phím. Trả về false khi đã tan hết. */
+ private fun bubble(c:Canvas,f:Fx,age:Float,now:Long):Boolean{
+  if(f.text.isEmpty())return false
+  // Chạm rất nhanh thì vẫn cho thấy chữ đủ lâu để đọc.
+  val gone=if(f.freed==0L)0f else ((now-(if(f.brief)f.freed else max(f.freed,f.start+150_000_000L)))/1e9f/.12f)
+  if(gone>=1f)return false
+  val a=1-gone.coerceIn(0f,1f)
+  val t=(age/.13f).coerceIn(0f,1f)
+  val pop=(.55f+.45f*(1-(1-t).pow(3))+.07f*sin(t*PI.toFloat()))*(.9f+.1f*a)
+  val r=24*u;val cx=f.box.centerX().coerceIn(r+u,max(r+u,width-r-u));val cy=max(r+u,f.box.top-14*u)
+  c.save();c.scale(pop,pop,cx,min(f.box.centerY(),cy+r))
+  card(c,cx-r,cy-r,cx+r,cy+r,15*u,a)
+  ink.textSize=29*u;ink.color=if(dark)-1 else 0xff151519.toInt();ink.alpha=(255*a).toInt()
+  c.drawText(f.text,cx,cy-(ink.ascent()+ink.descent())/2,ink)
+  c.restore()
+  return true
+ }
+ /** Tấm nền nổi: bóng là vài lớp mờ chồng nhau, rẻ hơn làm nhòe ở từng khung hình. */
+ private fun card(c:Canvas,l:Float,t:Float,r:Float,b:Float,round:Float,a:Float){
+  fill.shader=null;fill.color=Color.BLACK
+  for(n in 4 downTo 1){val g=n*1.1f*u;fill.alpha=((if(dark)24 else 11)*a).toInt();c.drawRoundRect(l-g,t-g+2*u,r+g,b+g+2*u,round+g,round+g,fill)}
+  fill.color=if(dark)0xff4a4b52.toInt() else -1;fill.alpha=(250*a).toInt()
+  c.drawRoundRect(l,t,r,b,round,round,fill)
+ }
+ private fun badge(c:Canvas,dt:Float):Boolean{
+  val key=badgeKey?:return false
+  badgeShow.step(if(badgeOn)1f else 0f,if(badgeOn)30f else 26f,dt)
+  badgePop.bounce(0f,26f,.45f,dt)
+  val a=badgeShow.x.coerceIn(0f,1f)
+  if(!badgeOn && a==0f){badgeKey=null;badge="";return false}
+  if(!key.isAttachedToWindow){badgeOn=false;badgeShow.jump(0f);badgeKey=null;return false}
+  key.getDrawingRect(rect);board.offsetDescendantRectToMyCoords(key,rect)
+  ink.textSize=16*u
+  val w=ink.measureText(badge)/2+15*u;val h=18*u
+  val cx=rect.exactCenterX().coerceIn(min(w*1.06f+6*u,width/2f),max(width-w*1.06f-6*u,width/2f));val cy=max(h+4*u,rect.top-14*u)+8*u*(1-a)
+  val s=.9f+.1f*a+badgePop.x
+  c.save();c.scale(s,s,cx,cy)
+  card(c,cx-w,cy-h,cx+w,cy+h,h,a)
+  ink.color=if(dark)0xffff9a90.toInt() else 0xffd02f28.toInt();ink.alpha=(255*a).toInt()
+  c.drawText(badge,cx,cy-(ink.ascent()+ink.descent())/2,ink)
+  c.restore()
+  return badgeShow.x!=(if(badgeOn)1f else 0f) || badgePop.x!=0f || badgePop.v!=0f
+ }
+ companion object{
+  const val DIP=0
+  const val BOUNCE=1
+  const val SINK=2
+  const val GLOW=3
+  const val RIPPLE=4
+  const val SPARK=5
+  const val NEON=6
+  const val BUBBLE=7
+  const val OFF=8
+  private val OVERLAY=GLOW..BUBBLE
+  val names=arrayOf("Nhún","Nảy","Chìm","Phát sáng","Gợn sóng","Hạt sáng","Viền neon","Bóng chữ","Tắt")
+ }
+}

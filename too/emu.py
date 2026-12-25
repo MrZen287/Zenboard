@@ -1,0 +1,664 @@
+"""Thử bàn phím trên máy ảo qua adb: gõ, vuốt, chụp màn hình vào thư mục shots."""
+import os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+OUT = "shots"
+os.makedirs(OUT, exist_ok=True)
+PKG = os.environ.get("ZEN_TEST_PACKAGE","vn.labansung.preview")
+results = []
+
+
+def sh(cmd, check=False):
+    r = subprocess.run(["adb", "shell", cmd], capture_output=True, text=True, timeout=90)
+    if check and r.returncode:
+        print(cmd, r.stdout, r.stderr)
+    return r.stdout.strip()
+
+
+def shot(name):
+    with open(f"{OUT}/{name}.png", "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+
+
+def nodes(tries=4):
+    # Giao diện còn đang vẽ thì uiautomator có thể trả lỗi "không lấy được trạng thái rảnh".
+    for _ in range(tries):
+        if "dumped" in sh("uiautomator dump /sdcard/u.xml").lower():
+            try:
+                return list(ET.fromstring(sh("cat /sdcard/u.xml")).iter("node"))
+            except ET.ParseError:
+                pass
+        time.sleep(.8)
+    return []
+
+
+def field():
+    """Ô nhập đang có focus."""
+    edits = [n for n in nodes() if n.get("class") == "android.widget.EditText"]
+    return next((n for n in edits if n.get("focused") == "true"), edits[0] if edits else None)
+
+
+def text():
+    n = field()
+    return "" if n is None else n.get("text")
+
+
+def center(n):
+    a = list(map(int, re.findall(r"\d+", n.get("bounds"))))
+    return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+
+
+def check(name, got, want):
+    ok = want(got) if callable(want) else got == want
+    results.append((ok, name, got))
+    print("ĐẠT " if ok else "HỎNG", name, repr(got), flush=True)
+
+
+class Keys:
+    """Vị trí phím theo công thức bố cục trong Board.kt."""
+
+    def __init__(self, w, h, dpi, low=None):
+        d = dpi / 160
+        px = lambda r: round(r * d / 2.7125)
+        wide = w / d >= 600
+        self.w, self.split = w, wide
+        row = min(px(153 if wide else 149) - (0 if wide else int(3 * d)), int(d * max(34, int(h / d) // 10)))
+        pad = px(170 if wide else 145) if low is None else low
+        y = h - pad - row / 2
+        self.pos = {}
+        out, unit = (101, 127.4) if wide else (15, 105)
+        rows = (["qwert|yuiop", "/asdfg|hjkl/", "<<<zxcv|bnm<<<"] if wide else ["qwertyuiop", "/asdfghjkl/", "<<<zxcvbnm<<<"])
+        for i, line in enumerate(rows):
+            x, spots = out, []
+            for c in line:
+                if c == "|":
+                    x += 490
+                elif c in "/<":
+                    x += unit / 2
+                else:
+                    spots.append((c, x + unit / 2))
+                    x += unit
+            total = x + out
+            for c, at in spots:
+                self.pos[c] = (int(at / total * w), int(y - row * (3 - i)))
+        self.top = int(y - row * 4 + px(10))
+        f = (1.5 + 1 + 1.75) if wide else (1.5 + 1 + 2.5)
+        total = 2 * out + unit * ((1.5 + 1 + 3.5 + 3 + 1 + 1.5) if wide else 10) + (382 if wide else 0)
+        at = lambda u, extra=0: (int((out + unit * u + extra) / total * w), int(y))
+        self.pos[" "] = at(f)
+        self.pos[","] = at(2)
+        self.pos["mode"] = at(.75)
+        end = (11.5, 382) if wide else (10, 0)
+        self.pos["\n"] = at(end[0] - .75, end[1])
+        self.pos["."] = at(end[0] - 2, end[1])
+        self.pos["<"] = (int((total - out - unit * .7) / total * w), int(y - row))
+        self.row = row
+
+    def tap(self, s, wait=.05):
+        for c in s:
+            x, y = self.pos[c]
+            sh(f"input tap {x} {y}")
+            time.sleep(wait)
+
+    def clear(self):
+        sh("input keycombination 113 29; input keyevent KEYCODE_DEL")
+        time.sleep(.6)
+
+    def flick(self, c, name=None):
+        x, y = self.pos[c]
+        r = self.row
+        sh(f"input motionevent DOWN {x} {y};" + ";".join(f"input motionevent MOVE {x} {int(y - r * i / 8)}" for i in range(1, 7)))
+        if name:
+            shot(name)
+        sh(f"input motionevent UP {x} {int(y - r * .75)}")
+        time.sleep(.6)
+
+
+def page(k, w, a, b, y, name):
+    """Lật trang chậm theo ngón tay, chụp giữa chừng rồi thả."""
+    steps = [int(w * (a + (b - a) * i / 10)) for i in range(11)]
+    sh(f"input motionevent DOWN {steps[0]} {y};" + ";".join(f"input motionevent MOVE {x} {y}" for x in steps[1:]))
+    shot(name)
+    sh(f"input motionevent UP {steps[-1]} {y}")
+    time.sleep(1.2)
+
+
+def copy_all(k, words):
+    """Gõ rồi chọn hết và sao chép bằng tổ hợp phím."""
+    k.clear(); k.tap(words)
+    time.sleep(.4)
+    sh("input keycombination 113 29"); time.sleep(.3)
+    sh("input keycombination 113 31"); time.sleep(.9)
+    sh("input keyevent 123")
+
+
+def clips(tag, w, k, dpi):
+    d = dpi / 160
+    y = int(k.top - k.row / 2 + 10 * d / 2.7125 - 4 * d / 2.7125 - 23 * d)
+    open_field()
+    for words in ("tooi ddang tren dduowngf veef nhaf ", "canf ", "xin chaof ", "howm nay trowif ddepj quas ", "mua suwax ", "carm own banj nhieeuf "):
+        copy_all(k, words)
+    k.clear(); time.sleep(.5)
+    shot(f"{tag}-dan-1")
+    sh(f"input tap {int(50 * d)} {y}"); time.sleep(.6)
+    check(f"{tag} chạm viên đầu để dán", text().lower().strip(), lambda t: t.startswith("cảm ơn"))
+    k.clear()
+    sh(f"input motionevent DOWN {int(w * .7)} {y};" + ";".join(f"input motionevent MOVE {int(w * (.7 - .06 * i))} {y}" for i in range(1, 10)) + f";input motionevent UP {int(w * .16)} {y}")
+    time.sleep(1); shot(f"{tag}-dan-2-keo")
+    check(f"{tag} kéo ngang không dán nhầm", text().strip(), lambda t: t in ("", "Gõ thử ở đây"))
+    before = field().get("bounds")
+    # Quay màn hình vì hiệu ứng ngắn hơn thời gian chụp một ảnh.
+    rec = subprocess.Popen(["adb", "shell", f"screenrecord --time-limit 6 /sdcard/{tag}.mp4"])
+    time.sleep(1.5)
+    sh(f"input tap {int(w - 24 * d - (0 if w < 1200 else 0))} {y}")
+    rec.wait(timeout=60); time.sleep(1)
+    subprocess.run(["adb", "pull", f"/sdcard/{tag}.mp4", f"{OUT}/{tag}-tan-bui.mp4"], capture_output=True)
+    shot(f"{tag}-dan-3-dong")
+    copy_all(k, "tieengs vieetj "); k.clear()
+    shot(f"{tag}-dan-4-lai")
+    sh(f"input swipe {int(60 * d)} {y} {int(60 * d)} {int(y - 60 * d)} 150"); time.sleep(1.2)
+    shot(f"{tag}-dan-5-bo")
+    sh(f"input tap {int(50 * d)} {y}"); time.sleep(.5)
+    check(f"{tag} bỏ viên rồi thì không dán được nữa", text().strip(), lambda t: "việt" not in t.lower())
+
+
+def settings_pages(tag):
+    restart(); sh(f"am start -W -n {PKG}/vn.labansung.Settings"); time.sleep(2)
+    # Trang chủ dựng dần các hình mẫu; chờ danh sách sẵn sàng thay vì đoán theo giờ cố định.
+    for _ in range(12):
+        if any(n.get("text") == "Gõ tiếng Việt" for n in nodes(1)):
+            break
+        time.sleep(.8)
+    shot(f"{tag}-cai-dat")
+    # Theo đúng thứ tự trên màn hình, chỉ cần cuộn xuống dần.
+    for i, name in enumerate(("Gõ tiếng Việt", "Sửa lỗi và gợi ý", "Gõ tắt", "Mẫu câu", "Giao diện", "Bố cục", "Thanh công cụ", "Rung và hiệu ứng", "Bộ nhớ tạm và mã", "Sao lưu", "Báo lỗi gõ", "Giới thiệu")):
+        for _ in range(4):
+            n = next((n for n in nodes() if n.get("text") == name), None)
+            if n is not None:
+                break
+            sh("input swipe 500 1700 500 900 200"); time.sleep(.8)
+        if n is None:
+            check(f"{tag} mở trang {name}", "không thấy", "thấy"); continue
+        x, y = center(n)
+        sh(f"input tap {x} {y}"); time.sleep(1.2)
+        shot(f"{tag}-cai-dat-{i + 1}")
+        sh("input keyevent 4"); time.sleep(1)
+    check(f"{tag} quay về trang đầu", any(n.get("text") == "Zenboard" for n in nodes()), True)
+
+
+def prefs(**kw):
+    """Ghi thẳng cài đặt của bản Test (bản debug nên dùng được run-as)."""
+    sh(f"am force-stop {PKG}")
+    rows = "".join(f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>' for k, v in kw.items())
+    with open("prefs.xml", "w") as f:
+        f.write(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name=\"foldGeometry\" value=\"true\"/>{rows}</map>")
+    subprocess.run(["adb", "push", "prefs.xml", "/data/local/tmp/prefs.xml"], capture_output=True)
+    sh(f"run-as {PKG} mkdir -p shared_prefs files; run-as {PKG} cp /data/local/tmp/prefs.xml shared_prefs/prefs.xml", True)
+
+
+def looks():
+    """Các giao diện, ảnh nền, VNI và gợi ý tiếng Anh."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (900, 1200))
+    d = ImageDraw.Draw(im)
+    for y in range(1200):
+        d.line([(0, y), (900, y)], fill=(250 - y // 8, 140 + y // 20, 90 + y // 8))
+    for i in range(9):
+        d.ellipse([i * 110 - 40, 300 + (i * 173) % 700, i * 110 + 120, 460 + (i * 173) % 700], fill=(40 + i * 22, 70 + i * 9, 160 - i * 10))
+    im.save("nen.jpg")
+    subprocess.run(["adb", "push", "nen.jpg", "/data/local/tmp/nen.jpg"], capture_output=True)
+    sh("chmod 644 /data/local/tmp/nen.jpg")
+    k = Keys(1080, 2520, 420)
+    prefs(skin=1); open_field(); k.clear(); shot("da-berry"); k.tap("xin chafo ")
+    time.sleep(1.5); shot("da-berry-goiy")
+    check("BlackBerry gõ được", text(), "Xin chào ")
+    k.clear(); x, y = k.pos["e"]; sh(f"input swipe {x} {y} {x} {y} 700"); time.sleep(.4)
+    check("BlackBerry giữ phím e ra 2", text(), "2")
+    k.clear()
+    sh(f"run-as {PKG} cp /data/local/tmp/nen.jpg files/nen.jpg", True)
+    prefs(skin=2); open_field(); k.clear(); k.tap("tooi "); time.sleep(.5); shot("da-kinh")
+    check("Enter không hiện dấu tick", any(n.get("text") == "✓" for n in nodes()), False)
+    page(k, 1080, .85, .35, k.top, "da-kinh-lat"); shot("da-kinh-emoji")
+    for name, kw in (("samsung", dict(skin=0, clear=60)), ("berry", dict(skin=1, clear=50)), ("kinh", dict(skin=2, clear=80))):
+        prefs(photo=True, **kw); open_field(); k.clear(); k.tap("tooi "); time.sleep(1.5); shot(f"da-anh-{name}")
+    copy_all(k, "xin chafo "); time.sleep(1); shot("da-anh-dan")
+    page(k, 1080, .85, .35, k.top, "da-anh-lat")
+    sh("cmd uimode night yes"); time.sleep(2)
+    prefs(skin=2); open_field(); k.clear(); time.sleep(.5); shot("da-kinh-toi")
+    sh("cmd uimode night no"); time.sleep(2)
+    prefs(skin=2, photo=True); restart(); sh(f"am start -W -n {PKG}/vn.labansung.Settings"); time.sleep(2)
+    for _ in range(3):
+        n = next((n for n in nodes() if n.get("text") == "Giao diện"), None)
+        if n is not None:
+            break
+        sh("input swipe 500 1700 500 900 200"); time.sleep(.8)
+    if n is not None:
+        x, y = center(n); sh(f"input tap {x} {y}"); time.sleep(1.5); shot("trang-giao-dien")
+        sh("input swipe 500 1900 500 700 200"); time.sleep(1); shot("trang-giao-dien-2")
+    check("có trang Giao diện", n is not None, True)
+    # VNI: hàng số nằm trên hàng q.
+    prefs(input=1); open_field()
+    for i, c in enumerate("1234567890"):
+        k.pos[c] = (k.pos["qwertyuiop"[i]][0], k.top)
+    for keys, want in (("tie6ng1 ", "tiếng "), ("d9uong72 ", "đường "), ("viet65 ", "việt "), ("nam 2026", "nam 2026")):
+        k.clear(); k.tap(keys); time.sleep(.3)
+        check(f"VNI {keys.strip()}", text().lower(), want)
+    prefs(); open_field(); k.clear(); k.tap("hel"); time.sleep(.6); shot("tieng-anh")
+    k.flick("p")
+    check("vuốt chọn từ tiếng Anh", text().lower(), "help ")
+    sh("wm size 1968x2184"); time.sleep(3)
+    for i, name in ((1, "berry"), (2, "kinh")):
+        prefs(skin=i); open_field(); time.sleep(3); shot(f"da-rong-{name}")
+    sh("wm size 1080x2520")
+
+
+def no_digits():
+    """Ẩn hàng số: giữ phím để gõ số, vuốt hàng trên cùng mở emoji, VNI vẫn có hàng số."""
+    def height():
+        shown = re.findall(r"touchable(?:Region| region)=SkRegion\(\((\d+),(\d+),(\d+),(\d+)\)", sh("dumpsys window InputMethod"))
+        return int(shown[0][3]) - int(shown[0][1]) if shown else 0
+    for tag, w, h in (("hep", 1080, 2520), ("rong", 1968, 2184)):
+        sh(f"wm size {w}x{h}"); time.sleep(3)
+        k = Keys(w, h, 420)
+        top = k.pos["q"][1]
+        prefs(); open_field(); k.clear(); full = height()
+        prefs(hideDigits=True); open_field(); k.clear(); shot(f"an-so-{tag}")
+        bare = height()
+        check(f"{tag} bàn phím thấp hơn khi ẩn hàng số", (full, bare), lambda t: t[0] == 0 or t[1] < t[0])
+        k.tap("xin chafo "); check(f"{tag} ẩn số vẫn gõ được", text(), "Xin chào ")
+        for i, c in enumerate("qwertyuiop"):
+            k.clear(); x, y = k.pos[c]; sh(f"input swipe {x} {y} {x} {y} 700"); time.sleep(.3)
+            check(f"{tag} giữ {c}", text(), str((i + 1) % 10))
+        k.clear(); k.tap("toi"); x, y = k.pos["q"]; sh(f"input swipe {x} {y} {x} {y} 700"); time.sleep(.3)
+        check(f"{tag} giữ q sau chữ", text().lower(), "toi1")
+        k.clear(); k.tap("kh"); time.sleep(.8); shot(f"an-so-{tag}-goi-y"); k.flick("o"); time.sleep(.3)
+        check(f"{tag} vuốt chọn từ trên hàng trên cùng", text().lower(), lambda t: t.startswith("kh") and t.endswith(" "))
+        k.clear(); k.tap("toi"); page(k, w, .85, .35, top, f"an-so-{tag}-lat"); shot(f"an-so-{tag}-emoji")
+        check(f"{tag} vuốt mở emoji không gõ thêm chữ", text().lower(), "toi")
+        sh(f"input tap {int(w * .2)} {int(top + k.row * 1.3)}"); time.sleep(.5)
+        check(f"{tag} mở được emoji", text(), lambda t: any(ord(c) > 0x2600 for c in t))
+        check(f"{tag} trang emoji cao bằng trang chữ", height() - bare, lambda n: abs(n) <= 4)
+        page(k, w, .2, .7, top + k.row, f"an-so-{tag}-ve")
+        k.clear(); k.tap(["mode"]); time.sleep(.6); shot(f"an-so-{tag}-ky-hieu")
+        check(f"{tag} trang ký hiệu cao bằng trang chữ", height() - bare, lambda n: abs(n) <= 6)
+        y = int(k.pos[" "][1] + k.row / 2 - k.row * .8 * 4.5)
+        sh(f"input tap {k.pos['q'][0]} {y}"); time.sleep(.4)
+        check(f"{tag} trang ký hiệu có hàng số", text(), "1")
+        prefs(hideDigits=True, input=1); open_field(); k.clear(); shot(f"an-so-{tag}-vni")
+        for i, c in enumerate("1234567890"):
+            k.pos[c] = (k.pos["qwertyuiop"[i]][0], k.top)
+        k.tap("tie6ng1 "); check(f"{tag} VNI vẫn có hàng số", text().lower(), "tiếng ")
+    sh("wm size 1080x2520"); time.sleep(3)
+    prefs(hideDigits=True, skin=1); open_field(); shot("an-so-berry")
+    prefs(hideDigits=True, skin=2); open_field(); shot("an-so-kinh")
+    prefs()
+
+
+def buttons():
+    """Hình nút, khoảng cách, hiệu ứng khi bấm, từ gợi ý trên thanh."""
+    k = Keys(1080, 2520, 420)
+    d = 420 / 160
+    y = int(k.top - k.row / 2 + 6 * d / 2.7125 - 23 * d)
+    prefs(hintPlace=1); open_field(); k.clear(); time.sleep(1); shot("thanh-0")
+    k.tap("cam"); time.sleep(1.2); shot("thanh-1")
+    sh(f"input tap {int(45 * d)} {y}"); time.sleep(.8)
+    check("chạm từ trên thanh", text().lower(), lambda t: len(t) > 3 and t.endswith(" "))
+    shot("thanh-2")
+    copy_all(k, "xin chafo "); k.clear(); time.sleep(1); shot("thanh-3-dan")
+    k.tap("tooi"); time.sleep(1); shot("thanh-4-go-tiep")
+    prefs(hintPlace=0); open_field(); k.clear(); k.tap("khoong bie"); time.sleep(1.2); shot("cum-tren-phim")
+    for i, (skin, x, yy) in enumerate(((0, 50, 50), (2, 50, 50), (0, 20, 20), (2, 60, 60), (2, 50, 50), (0, 50, 50))):
+        prefs(skin=skin, shape=i, gapX=x, gapY=yy); open_field(); k.clear(); time.sleep(1); shot(f"nut-{i}")
+    for i, name in ((3, "sang"), (4, "song"), (5, "hat"), (6, "neon"), (7, "bong")):
+        prefs(press=i, skin=2 if i % 2 else 0); open_field(); k.clear()
+        rec = subprocess.Popen(["adb", "shell", f"screenrecord --time-limit 4 /sdcard/{name}.mp4"])
+        time.sleep(1.3); k.tap("dgkcn", .2); rec.wait(timeout=60); time.sleep(.5)
+        subprocess.run(["adb", "pull", f"/sdcard/{name}.mp4", f"{OUT}/hieu-ung-{name}.mp4"], capture_output=True)
+
+
+def learns():
+    """Tự học: sửa lại chữ gõ sai, cụm riêng, xóa thì quên, dữ liệu còn sau khi khởi động lại."""
+    k = Keys(1080, 2520, 420)
+    prefs(); open_field(); k.clear()
+    for _ in range(2):  # chọn chữ sửa bằng cách xóa rồi gõ lại
+        k.tap("tieegn"); k.tap("<<"); k.tap("ngs "); time.sleep(.4); k.clear()
+    for _ in range(3):
+        k.tap("mai ddi phuowjt vowis nhosm "); time.sleep(.3); k.clear()
+    k.tap("mai ddi "); time.sleep(1); shot("hoc-1-cum")
+    k.flick("p", "hoc-2-vuot"); time.sleep(.5); shot("hoc-3")
+    check("cụm riêng đã học", text().lower(), lambda t: t.startswith("mai đi phượt"))
+    time.sleep(22); k.clear()  # chờ ghi xuống tệp
+    restart(); open_field(); k.clear(); k.tap("mai ddi "); time.sleep(1); k.flick("p", "hoc-4"); time.sleep(.5)
+    check("vẫn nhớ sau khi mở lại", text().lower(), lambda t: t.startswith("mai đi phượt"))
+    k.clear(); k.tap("anh "); time.sleep(.6); shot("hoc-5-anh")
+    for layout in (0, 1, 2):
+        prefs(layoutClosed=layout); open_field(); shot(f"hoc-6-gap-{layout}")
+
+
+def tools():
+    """Gõ dấu sau, xóa, hiệu ứng sửa chữ, thanh tiện ích và các trang của nó, bàn phím nổi."""
+    k = Keys(1080, 2520, 420)
+    d = 420 / 160
+    prefs(); open_field(); k.clear()
+    for keys, want in (("duocdwj ", "được "), ("duocjwd ", "được "), ("duowwcdj ", "được "), ("uocwws ", "ước ")):
+        k.tap(keys, .1); time.sleep(.5); check(f"gõ {keys.strip()}", text().lower(), want); k.clear()
+    k.tap("ooooo", .1); time.sleep(.4); check("ooooo", text().lower(), "oooo")
+    k.tap("<<<", .2); time.sleep(.4); check("xóa ba chữ", text().lower(), "o"); k.clear()
+    # Máy ảo quay phim không kịp nên cho hiệu ứng chạy chậm 12 lần rồi chụp từng ảnh.
+    sh("settings put global animator_duration_scale 12"); open_field()
+    for tag, keys in (("tieng", "tiegns "), ("duoc", "ddc ")):
+        k.clear(); time.sleep(1); k.tap(keys, .1)
+        for i in range(10):
+            shot(f"sua-{tag}-{i}"); time.sleep(.35)
+        time.sleep(4)
+    sh("settings put global animator_duration_scale 1"); open_field()
+    bar = int(k.top - k.row / 2 + 4 * d / 2.7125 - 22 * d)
+    spots = {n: int(1080 * (i + .5) / 5.145) for i, n in enumerate(("clip", "snip", "edit", "settings"))}
+    spots["more"] = int(1080 * 4.27 / 5.145)
+
+    def hold():
+        x, y = k.pos[","]
+        sh(f"input swipe {x} {y} {x} {y} 700"); time.sleep(1)
+
+    def tool(name, shows=None):
+        if name == "mic":
+            x, y = k.pos["mode"]
+            sh(f"input swipe {x} {y} {x} {y} 650")
+        else:
+            hold()
+            if name == "float":
+                sh(f"input tap {spots['more']} {bar}")
+                time.sleep(.6)
+                spots["float"] = int(1080 * .5 / 4.145)
+            sh(f"input tap {spots[name]} {bar}")
+        time.sleep(1.2)
+        shot(f"tien-ich-{shows or name}")
+    x, y = k.pos["<"]
+    k.clear(); k.tap("xin chafo cacs banj "); time.sleep(.4)
+    sh(f"input swipe {x} {y} {x - int(36 * d * 2.5)} {y} 250"); time.sleep(.6)
+    check("vuốt phím xóa bỏ hai từ", text().lower(), "xin chào ")
+    sh(f"input motionevent DOWN {x} {y}; input motionevent MOVE {x - 300} {y}; input motionevent MOVE {x - 5} {y}; input motionevent UP {x - 5} {y}"); time.sleep(.6)
+    check("kéo về chỗ cũ thì không xóa", text().lower(), "xin chào ")
+    sx, sy = k.pos[" "]
+    for i, (name, want) in enumerate((("VNI", "dduowcj"), ("Telex", "được"))):
+        k.clear(); sh(f"input swipe {sx} {sy} {sx} {sy} 700"); time.sleep(.8); shot(f"kieu-go-{i}")
+        sh(f"input tap {int(1080 * ((1.5 if i == 0 else .5) / 3.6))} {bar}"); time.sleep(.8)
+        k.tap("dduowcj "); time.sleep(.5); check(f"giữ phím cách chọn {name}", text().lower().strip(), want)
+    k.clear(); k.tap("xin chafo cacs banj ")
+    hold(); shot("tien-ich-thanh"); hold()
+    tool("edit")
+    top, left = k.top - int(k.row * .55), 6 * d
+    # Trang chỉnh văn bản cao 290dp, bốn hàng bốn cột, nằm sát mép dưới vùng phím.
+    foot = 2520 - round(145 * d / 2.7125)
+    cell = lambda c, r: (int(left + (1080 - 2 * left) * (c + .5) / 4), int(foot - 290 * d + 5 * d + 282 * d * (r + .5) / 4))
+
+    def press(c, r):
+        x, y = cell(c, r); sh(f"input tap {x} {y}"); time.sleep(.6)
+    press(1, 3); press(3, 0); check("chọn hết rồi cắt", text() in ("", "Gõ thử ở đây"), True)
+    press(3, 2); check("dán lại", text().strip().lower(), "xin chào các bạn")
+    press(0, 0); shot("tien-ich-hoan-tac"); check("hoàn tác", text() in ("", "Gõ thử ở đây"), True)
+    press(2, 0); check("làm lại", text().strip().lower(), "xin chào các bạn")
+    press(1, 1); press(0, 2); shot("tien-ich-boi-den"); press(2, 3); check("bôi đen rồi xóa", text() in ("", "Gõ thử ở đây"), True)
+    press(0, 3); time.sleep(.6); shot("tien-ich-ve-phim"); k.tap("dduwowcj "); check("gõ tiếp sau khi đóng", text().lower().strip(), "được")
+    tool("snip")
+    sh(f"input tap 540 {int(foot - 150 * d)}"); time.sleep(2); shot("mau-cau-cai-dat")
+    n = next((n for n in nodes() if n.get("text") == "Thêm mẫu câu"), None)
+    check("mở trang mẫu câu", n is not None, True)
+    if n is not None:
+        e = []
+        for _ in range(6):
+            x, y = center(n); sh(f"input tap {x} {y}"); time.sleep(2)
+            e = [m for m in nodes() if m.get("class") == "android.widget.EditText"]
+            if len(e) >= 2:
+                break
+        for i, v in enumerate(("Ngan hang", "So tai khoan 0123")):
+            e = [m for m in nodes() if m.get("class") == "android.widget.EditText"]
+            x, y = center(e[i]); sh(f"input tap {x} {y}"); time.sleep(.8); sh(f"input text '{v.replace(' ', '%s')}'"); time.sleep(.8)
+        shot("mau-cau-them")
+        n = next((n for n in nodes() if (n.get("text") or "").lower() == "lưu"), None)
+        x, y = center(n); sh(f"input tap {x} {y}"); time.sleep(1.5); shot("mau-cau-da-luu")
+        check("lưu mẫu câu", any(m.get("text") == "Ngan hang" for m in nodes()), True)
+        open_field(); k.clear(); tool("snip", "snip-co")
+        sh(f"input tap 400 {int(foot - 290 * d + 80 * d)}"); time.sleep(1); check("dán mẫu câu", text(), "So tai khoan 0123")
+    open_field(); k.clear(); k.tap("duoc ", .1)
+    hold(); sh(f"input tap {spots['more']} {bar}"); time.sleep(.8); shot("tien-ich-them")
+    sh(f"am start -n {PKG}/vn.labansung.Settings --activity-clear-top --activity-single-top --es page report"); time.sleep(2); shot("bao-loi")
+    check("trang báo lỗi có phím vừa gõ", any("c→duoc" in (m.get("text") or "").lower() for m in nodes()), True)
+    sh(f"pm grant {PKG} android.permission.RECORD_AUDIO"); open_field(); k.clear(); tool("mic"); time.sleep(4); shot("tien-ich-mic-2")
+    open_field(); k.clear(); tool("float", "noi")
+    n = sh("dumpsys window InputMethod | grep -m3 -iE 'touchable region|mGivenContentInsets|frame='")
+    print(n)
+    bottom = lambda: max([center(m)[1] for m in nodes()] or [0])
+    check("bàn phím nổi không đẩy ứng dụng", bottom() > 2000, True)
+    for i, (x0, y0, x1, y1) in enumerate(((540, 1490, 540, 700), (540, 700, 300, 1100))):
+        sh(f"input swipe {x0} {y0} {x1} {y1} 500"); time.sleep(.8); shot(f"noi-keo-{i}")
+    prefs(float=True); sh("wm size 1968x2184"); time.sleep(3); open_field(); shot("noi-man-mo"); sh("wm size 1080x2520"); time.sleep(3)
+
+
+def docked():
+    """Hạ bàn phím sát đáy, ở màn gập và màn mở, rồi trở lại như cũ."""
+    for tag, w, h in (("hep", 1080, 2520), ("rong", 1968, 2184)):
+        sh(f"wm size {w}x{h}"); time.sleep(3)
+        for v in (0, 1, 0):
+            prefs(dock=v); open_field(); time.sleep(1); shot(f"day-{tag}-{v}")
+            print(tag, v, [l.strip() for l in sh("dumpsys window InputMethod | grep -iE 'captionBar|navigationBars'").splitlines()][:6], flush=True)
+            k = Keys(w, h, 420, 42 if v else None)
+            k.clear(); k.tap("duocdwj "); time.sleep(.6)
+            check(f"{tag} vị trí {v} gõ được", text().lower(), "được ")
+            k.tap("\n"); time.sleep(.4); check(f"{tag} vị trí {v} phím Enter", text().lower(), "được \n"); shot(f"day-{tag}-{v}-go")
+    sh("wm size 1080x2520"); time.sleep(3)
+
+
+def restart():
+    """Tắt hẳn ứng dụng. Android bỏ chọn bàn phím bị tắt nên phải chọn lại."""
+    sh(f"am force-stop {PKG}"); time.sleep(1)
+    for _ in range(8):
+        sh(f"ime enable {PKG}/vn.labansung.Board"); sh(f"ime set {PKG}/vn.labansung.Board"); time.sleep(1)
+        if PKG in sh("settings get secure default_input_method"):
+            break
+
+
+def open_field():
+    restart()
+    sh(f"am start -W -n {PKG}/vn.labansung.Settings")
+    time.sleep(1.5)
+    n = None
+    for _ in range(12):
+        n = field()
+        if n is not None:
+            break
+        shot("khong-thay-o-nhap")
+        # Hộp thoại "không phản hồi" của máy ảo khi vừa khởi động.
+        wait = next((m for m in nodes() if m.get("text") in ("Wait", "Close app")), None)
+        if wait is not None:
+            x, y = center(wait); sh(f"input tap {x} {y}")
+        time.sleep(3)
+    x, y = center(n)
+    sh(f"input tap {x} {y}")
+    time.sleep(2)
+
+
+def suite(tag, w, h, dpi):
+    k = Keys(w, h, dpi)
+    open_field()
+    shot(f"{tag}-0-mo")
+    k.clear()
+    k.tap("xin chafo ")
+    check(f"{tag} gõ xin chào", text(), "Xin chào ")
+    k.clear(); k.tap("dd")
+    shot(f"{tag}-1-dd")
+    check(f"{tag} dd ra đ", text().lower(), "đ")
+    k.clear(); k.tap("ddc")
+    x, y = k.pos[" "]
+    sh(f"input tap {x} {y}")
+    shot(f"{tag}-2-sua")
+    check(f"{tag} ddc sửa thành được", text().lower(), "được ")
+    k.clear(); k.tap("tooi khoong ")
+    time.sleep(.6)
+    shot(f"{tag}-3-goiy")
+    for keys, want in (("doio ", "dôi "), ("vietj ", "việt "), ("dduocwj ", "được "), ("thaysa ", "thấy ")):
+        k.clear(); k.tap(keys)
+        check(f"{tag} gõ {keys.strip()}", text().lower(), want)
+    k.clear(); k.tap("tieengs"); k.tap("<"); time.sleep(.3)
+    check(f"{tag} xóa một chữ cái", text().lower(), "tiến")
+    k.clear(); k.tap("toi "); k.tap("<"); time.sleep(.3); k.tap("s"); time.sleep(.3)
+    check(f"{tag} thêm dấu vào chữ đã viết", text().lower(), "tói")
+    k.clear(); k.tap("ddi nhaaju "); k.clear(); k.tap("ddi ")
+    time.sleep(.6)
+    shot(f"{tag}-6-thoi-quen")
+    k.flick("n", f"{tag}-7-vuot-len")
+    shot(f"{tag}-8-sau-vuot")
+    check(f"{tag} thói quen đi nhậu", text().lower(), lambda t: t.startswith("đi nhậu "))
+    k.clear()
+    page(k, w, .85, .35, k.top, f"{tag}-9a-sang-emoji")
+    shot(f"{tag}-9-emoji")
+    sh(f"input tap {int(w * .2)} {int(k.top + k.row * 1.6)}"); time.sleep(.5)
+    check(f"{tag} chọn emoji", text(), lambda t: any(ord(c) > 0x2600 for c in t))
+    page(k, w, .2, .7, int(k.top + k.row * 2), f"{tag}-9b-ve-phim")
+    shot(f"{tag}-10-quay-lai")
+    k.clear()
+    return k
+
+
+def ime_seen(h):
+    """Bàn phím đang hiện, theo trạng thái của hệ thống; không phụ thuộc màu nền hay bộ giao diện."""
+    return "mInputShown=true" in sh("dumpsys input_method")
+
+
+def folds():
+    """Gập mở nhiều lần khi bàn phím đang hiện."""
+    k = Keys(1080, 2520, 420)
+    open_field(); k.clear(); k.tap("xin"); time.sleep(1)
+    check("trước khi gập có bàn phím", ime_seen(0), True)
+    for i in range(6):
+        size = "1968x2184" if i % 2 == 0 else "1080x2520"
+        sh(f"wm size {size}"); time.sleep(6)
+        ok = ime_seen(0)
+        shot(f"gap-{i}")
+        check(f"lần {i + 1} ({size}) bàn phím còn hiện", ok, True)
+        if not ok:
+            # Mở lại để lần sau vẫn thử được.
+            n = field()
+            for _ in range(3):
+                if n is not None:
+                    break
+                time.sleep(.6)
+                n = field()
+            if n is None:
+                shot(f"gap-missing-field-{i}")
+                open_field()
+            else:
+                x, y = center(n)
+                sh(f"input tap {x} {y}")
+            time.sleep(2)
+    sh("wm size 1080x2520")
+
+
+def main():
+    subprocess.run(["adb", "install", "-r", sys.argv[1]], check=True)
+    ime = f"{PKG}/vn.labansung.Board"
+    for _ in range(20):
+        sh(f"ime enable {ime}"); sh(f"ime set {ime}"); time.sleep(2)
+        if PKG in sh("settings get secure default_input_method"):
+            break
+    else:
+        sys.exit("Không chọn được bàn phím Zenboard")
+    sh("settings put secure show_ime_with_hard_keyboard 1")
+    print(sh("settings get secure default_input_method"), sh("getprop ro.build.version.release"))
+    sh("wm size 1080x2520; wm density 420"); time.sleep(3)
+    sh("settings put global hide_error_dialogs 1")
+    sh("logcat -c")
+    try:
+        if sys.argv[2:] == ["giao-dien"]:
+            return looks()
+        if sys.argv[2:] == ["hoc"]:
+            return learns()
+        if sys.argv[2:] == ["an-so"]:
+            return no_digits()
+        if sys.argv[2:] == ["nut"]:
+            return buttons()
+        if sys.argv[2:] == ["tien-ich"]:
+            tools(); return docked()
+        if sys.argv[2:] == ["gap-mo"]:
+            return folds()
+        if sys.argv[2:] == ["web"]:
+            return web(Keys(1080, 2520, 420))
+        k = suite("hep", 1080, 2520, 420)
+        clips("hep", 1080, k, 420)
+        settings_pages("hep")
+        sh("cmd uimode night yes"); time.sleep(2)
+        settings_pages("toi"); open_field(); Keys(1080, 2520, 420).tap("xin"); time.sleep(.5); shot("toi-phim")
+        sh("cmd uimode night no"); time.sleep(2)
+        sh("input keyevent 3"); time.sleep(1); sh("input swipe 540 2000 540 600 200"); time.sleep(2); shot("icon")
+        sh("wm size 1968x2184"); time.sleep(3)
+        clips("rong", 1968, suite("rong", 1968, 2184, 420), 420)
+        sh("wm size 1080x2520"); time.sleep(3)
+        web(Keys(1080, 2520, 420))
+    finally:
+        log = sh("logcat -d")
+        open(f"{OUT}/logcat.txt", "w").write(log)
+        open(f"{OUT}/gfxinfo.txt", "w").write(sh(f"dumpsys gfxinfo {PKG}"))
+        crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or f"Process: {PKG}" in l]
+        check("không crash", crash, [])
+        # Máy ảo yếu nên chỉ ghi lại, không tính là hỏng.
+        print("ĐỨNG HÌNH:", [l for l in log.splitlines() if f"ANR in {PKG}" in l], flush=True)
+        with open(f"{OUT}/ket-qua.txt", "w") as f:
+            for ok, name, got in results:
+                f.write(f"{'ĐẠT ' if ok else 'HỎNG'} {name}: {got!r}\n")
+        bad = sum(not r[0] for r in results)
+        print(f"{len(results)} mục, {bad} hỏng")
+        if bad and sys.exc_info()[0] is None:
+            raise SystemExit(1)
+
+
+def web(k):
+    """Ô thường và ô mật khẩu trên trang web trong Chrome. Trang do chính máy chạy thử phục vụ."""
+    import http.server, threading
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
+            self.wfile.write(b"<meta name=viewport content='width=device-width'><p><input style='font-size:24px'><p><input type=password style='font-size:24px'>")
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 8123), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    # Chrome trên máy ảo có thể mất vài giây mới gắn bàn phím vào ô vừa chạm.
+    def wait_ime():
+        for _ in range(24):
+            if "mInputShown=true" in sh("dumpsys input_method"):
+                return
+            time.sleep(.5)
+    sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
+    sh("am set-debug-app --persistent com.android.chrome")
+    sh("settings put secure show_ime_with_hard_keyboard 1")
+    sh("am start -W -a android.intent.action.VIEW -d http://10.0.2.2:8123/ com.android.chrome"); time.sleep(8)
+    boxes = []
+    for i in range(8):
+        all_nodes = nodes()
+        boxes = [n for n in all_nodes if n.get("class") == "android.widget.EditText" and not n.get("resource-id", "").endswith("url_bar")]
+        if len(boxes) >= 2:
+            break
+        # Màn chào của Chrome.
+        skip = next((n for n in all_nodes if re.search(r"without an account|no thanks|not now|got it|accept|continue", n.get("text", ""), re.I)), None)
+        if skip is not None:
+            x, y = center(skip); sh(f"input tap {x} {y}")
+        time.sleep(3)
+    shot("web-0")
+    if len(boxes) < 2:
+        print("CHƯA THỬ trình duyệt:", [n.get("text") for n in all_nodes if n.get("text")][:20])
+        return
+    x, y = center(boxes[0])
+    sh(f"input tap {x} {y}"); time.sleep(1); wait_ime()
+    k.clear(); k.tap("tieengs vie"); time.sleep(.6)
+    shot("web-1-goiy")
+    check("trình duyệt có dấu", text().lower(), lambda t: t.startswith("tiếng vi"))
+    x, y = center(boxes[1])
+    sh(f"input tap {x} {y}"); time.sleep(1); wait_ime()
+    k.tap("abc"); time.sleep(.5)
+    shot("web-2-mat-khau")
+
+
+main()

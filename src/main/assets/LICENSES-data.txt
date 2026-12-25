@@ -1,0 +1,29 @@
+Dữ liệu trong Zenboard
+
+am-tiet.txt, next-vi.txt, open-vi.txt: bảng đếm âm tiết và cụm từ, phát hành theo CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/). Đã lọc, chuẩn hóa và đếm lại từ:
+- Wikipedia tiếng Việt, tác giả là những người đóng góp cho Wikipedia, CC BY-SA, qua github.com/undertheseanlp/corpus.viwiki
+- Everyday English Conversations, Lin Says (linsays.com), CC BY 4.0, github.com/lin-says/everyday-english-conversations
+- TUFS Asian Language Parallel Corpus (TALPCo), CC BY 4.0, github.com/matbahasa/TALPCo
+- Common Voice, Mozilla và cộng đồng, câu CC0, github.com/common-voice/common-voice
+- FrequencyWords, Hermit Dave, nội dung CC BY-SA 4.0, github.com/hermitdave/FrequencyWords
+- YODAS2 (Li và cộng sự, 2023), CC BY 4.0, huggingface.co/datasets/espnet/yodas2: phụ đề tiếng Việt của các video YouTube do người đăng phát hành theo CC BY 3.0
+- Tatoeba, những người đóng góp cho tatoeba.org, CC BY 2.0 FR
+- Câu viết riêng cho Zenboard
+
+en-common.txt: rút từ wordfreq, Robyn Speer, CC BY-SA 4.0, github.com/rspeer/wordfreq
+
+Phần xử lý Telex: VietTelex, MIT, xem LICENSE-VietTelex.txt
+
+keyprior.bin và các bảng tần suất trong EnglishWordLists.kt: lấy nguyên từ VietTelex, github.com/ptrinh/VietTelex (docs/DATA-SOURCES.md).
+Phần tần suất tiếng Việt phát hành theo CC BY-SA 4.0. VietTelex ghi các nguồn đếm:
+- Wikipedia, Wikisource, Wikibooks, Wikivoyage, Wikiquote tiếng Việt, CC BY-SA 4.0
+- Tatoeba, CC BY 2.0 FR
+- FineWeb-2, HuggingFaceFW, ODC-By 1.0
+- OpenSubtitles (http://www.opensubtitles.org/) qua OPUS, Lison và Tiedemann, 2016 (LREC). OPUS không ghi giấy phép cho bộ này
+- FrequencyWords, Hermit Dave, CC BY-SA 4.0
+Phần tần suất tiếng Anh:
+- Google Books Ngram Viewer data, © Google, CC BY 3.0 (https://books.google.com/ngrams), danh sách do orgtre/google-books-ngram-frequency làm sạch, CC BY 3.0
+- wikipedia-word-frequency, Copyright (c) 2015 Ilya Semenov, MIT
+
+emoji.bin: VietTelex, từ Unicode emoji-test và CLDR, Unicode License v3, xem LICENSE-Unicode.txt

@@ -1,0 +1,85 @@
+chat	hôm nay trời đẹp quá mình đi chơi nhé
+chat	tối nay mình đi ăn phở không
+chat	cậu đang làm gì đấy
+chat	mình vừa mới về đến nhà
+chat	cảm ơn bạn rất nhiều nhé
+chat	ngày mai mình phải đi làm sớm
+chat	cuối tuần này bạn có rảnh không
+chat	để mình xem lại rồi trả lời sau nhé
+chat	nghe nói quán đó ngon lắm
+chat	chúc mừng sinh nhật bạn nhé
+chat	mẹ ơi con đói bụng rồi
+chat	anh nhớ em nhiều lắm
+chat	em đang ở đâu đấy
+chat	chúng ta gặp nhau lúc mấy giờ
+chat	đừng quên mang theo ô nhé
+chat	hôm qua mình ngủ không ngon
+chat	cậu thấy bộ phim đó thế nào
+chat	mình thích uống trà sữa ít đường
+chat	tối nay có trận bóng hay lắm
+chat	mai mình đi cà phê với bạn nhé
+work	anh ấy đang chuẩn bị báo cáo cho cuộc họp chiều nay
+work	tuần này chúng ta cần hoàn thành dự án đúng hạn
+work	tôi sẽ gửi email xác nhận lại với khách hàng
+work	phòng kỹ thuật đang kiểm tra lỗi hệ thống
+work	hạn chót nộp hồ sơ là thứ sáu tuần này
+work	sếp yêu cầu cập nhật tiến độ mỗi ngày
+work	cuộc họp bắt đầu lúc chín giờ sáng
+work	chúng tôi đã ký hợp đồng với đối tác mới
+work	nhân viên cần đọc kỹ tài liệu trước khi bắt đầu
+work	máy chủ sẽ được nâng cấp vào cuối tuần
+work	anh có thể giải thích rõ hơn về phương án này không
+work	bộ phận kinh doanh đang chuẩn bị kế hoạch quý sau
+work	tôi cần xin nghỉ phép vào ngày mai
+work	dữ liệu khách hàng phải được bảo mật tuyệt đối
+work	nhớ kiểm tra lại số liệu trước khi gửi đi
+shop	mình muốn mua một chiếc áo khoác mùa đông
+shop	giá sản phẩm này đang được giảm khá nhiều
+shop	cửa hàng có hỗ trợ giao hàng miễn phí không
+shop	tôi đã đặt hàng nhưng chưa nhận được
+shop	màu này còn size lớn không ạ
+shop	áp dụng mã giảm giá cho đơn hàng đầu tiên
+shop	sản phẩm này có bảo hành bao lâu
+shop	cho mình xem thêm hình thật của món hàng
+shop	shop ơi giao cho mình vào buổi chiều nhé
+shop	mình muốn đổi sang màu đen
+shop	phí vận chuyển được tính như thế nào
+shop	hàng được đóng gói cẩn thận và giao rất nhanh
+shop	mình đã nhận được hàng và rất hài lòng
+shop	có còn mã giảm giá nào khác không
+shop	đơn hàng của tôi đang ở trạng thái nào
+news	hôm nay thủ tướng đã có buổi làm việc với các bộ ngành
+news	giá xăng được điều chỉnh tăng từ chiều nay
+news	trận bóng tối qua kết thúc với tỷ số hòa
+news	dự báo thời tiết cuối tuần có mưa rào rải rác
+news	thành phố đang đẩy nhanh tiến độ xây dựng cầu mới
+news	nhiều doanh nghiệp đã công bố kết quả kinh doanh quý ba
+news	người dân cần chủ động phòng chống dịch bệnh
+news	giới trẻ ngày càng quan tâm đến bảo vệ môi trường
+news	chuyến bay mang theo hàng cứu trợ đã hạ cánh an toàn
+news	phiên họp quốc hội sẽ tiếp tục vào sáng mai
+mixed	mình vừa cài đặt một ứng dụng mới trên điện thoại
+mixed	công ty đang tuyển dụng nhân viên marketing online
+mixed	bạn có thể gửi file pdf qua email cho tôi không
+mixed	mã giảm giá này chỉ áp dụng cho thành viên mới
+mixed	hãy kiểm tra lại thông tin tài khoản ngân hàng
+mixed	món ăn này rất ngon và giá cả hợp lý
+mixed	tôi thích uống cà phê sữa đá mỗi sáng
+mixed	thời tiết hôm nay nóng bức và oi bức quá
+mixed	bạn nên nghỉ ngơi một chút trước khi tiếp tục làm việc
+mixed	gia đình tôi thường đi du lịch vào dịp hè
+mixed	nhớ bật chế độ tiết kiệm pin khi đi ra ngoài
+mixed	ứng dụng này chạy mượt hơn sau khi cập nhật
+mixed	bài hát tiếng anh này có giai điệu rất hay
+mixed	những chiếc điện thoại mới đều có camera chất lượng cao
+mixed	bạn có thể hướng dẫn mình cách đổi mật khẩu không
+daily	sáng nay tôi thức dậy sớm để tập thể dục
+daily	sau bữa trưa mình thường nghỉ khoảng ba mươi phút
+daily	chiều nay mình phải đưa con đi học thêm
+daily	gia đình tôi thường quây quần bên nhau vào tối cuối tuần
+daily	nhớ uống đủ nước mỗi ngày
+daily	con mèo nhà tôi rất thích nằm phơi nắng
+daily	trước khi ngủ đừng xem điện thoại quá lâu
+daily	mình đang học cách nấu nhiều món ăn Việt Nam
+daily	cơn mưa chiều làm không khí mát mẻ hơn
+daily	cuối tuần mình sẽ dọn dẹp nhà cửa

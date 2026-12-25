@@ -1,0 +1,92 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.6.0
+      - name: Kiểm thử và đo gợi ý
+        run: gradle --no-daemon testViet benchViet
+      - name: Build bản thử cài song song
+        run: gradle --no-daemon assembleDebug -PsideTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zenboard-Test
+          path: build/outputs/apk/debug/*.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.6.0
+      - name: Giải mã khóa ký phát hành
+        env:
+          ZEN_STORE_B64: ${{ secrets.ZEN_STORE_B64 }}
+        run: |
+          set -euo pipefail
+          test -n "$ZEN_STORE_B64"
+          mkdir -p "$RUNNER_TEMP/zenboard"
+          echo "$ZEN_STORE_B64" | base64 --decode > "$RUNNER_TEMP/zenboard/release.jks"
+          echo "ZEN_STORE=$RUNNER_TEMP/zenboard/release.jks" >> "$GITHUB_ENV"
+      - name: Build bản chính thức
+        env:
+          ZEN_STORE_PASSWORD: ${{ secrets.ZEN_STORE_PASSWORD }}
+          ZEN_ALIAS: ${{ secrets.ZEN_ALIAS }}
+          ZEN_KEY_PASSWORD: ${{ secrets.ZEN_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          gradle --no-daemon testViet assembleRelease
+          v=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" build.gradle)
+          apk=$(ls build/outputs/apk/release/*.apk | head -1)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          # Sai khóa ký hoặc sai gói thì dừng, không phát hành.
+          "$tools/apksigner" verify --print-certs "$apk" | grep -q 4cfda84881c3dd017d2a1beef7a725dd7c845258cc5b824e2d19225257fa9103
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -q "^package: name='vn.labansung' .*versionName='$v'" badging.txt
+          test "$GITHUB_REF_NAME" = "v$v"
+          mkdir -p out
+          cp "$apk" "out/Zenboard-$v.apk"
+          (cd out && sha256sum *.apk > SHA256SUMS.txt)
+          printf '\nSHA-256 của APK: `%s`\n' "$(cut -d' ' -f1 out/SHA256SUMS.txt)" >> GHI-CHU-PHAT-HANH.md
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Phát hành GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --latest --prerelease=false --title "Zenboard $VERSION"
+          else
+            gh release create "$tag" --latest --verify-tag --title "Zenboard $VERSION" --notes-file GHI-CHU-PHAT-HANH.md
+          fi
+          gh release upload "$tag" "out/Zenboard-$VERSION.apk" out/SHA256SUMS.txt --clobber

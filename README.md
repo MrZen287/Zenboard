@@ -1,0 +1,70 @@
+# Zenboard 0.7.4
+
+Bàn phím Android viết bằng Kotlin. Không thay thế gói hệ thống của Samsung.
+
+## Thao tác nhanh
+
+- Chạm !#1 hoặc ABC để đổi bảng phím. Giữ 420 ms để nhập giọng nói. Lần đầu cần cấp quyền mic.
+- Giữ dấu phẩy để mở tiện ích. Chỉnh thứ tự tối đa bốn nút trong trang Thanh công cụ. Rà lỗi nằm trong Chỉnh văn bản và Báo lỗi gõ nằm trong Cài đặt.
+- Vuốt lên phím có từ gợi ý để chọn: từ dính theo ngón tay, rung nhẹ và sáng lên khi đủ ngưỡng, nhấc tay thì bay tới con trỏ. Kéo xuống lại để hủy.
+- Gõ mặt cười như :)), :v, :(, <3 thì thanh công cụ hiện vài emoji. Chạm lần đầu để thay mặt cười, chạm tiếp để thêm. Gõ phím khác thì thanh tự ẩn. Tắt trong Thanh công cụ.
+- Ẩn hàng số trong Bố cục, mục Hàng số. Khi ẩn: giữ phím q đến p để gõ 1 đến 0, vuốt hàng q đến p sang trái để mở emoji, trang !#1 vẫn có hàng số. Gõ VNI thì hàng số luôn hiện.
+- Trong Bố cục, mục Một tay, có thể dồn bàn phím về bên trái hoặc bên phải khi dùng màn hẹp. Màn rộng vẫn dùng bố cục đầy đủ hoặc chia đôi như trước.
+- Trong bảng emoji, nút 🔍 mở các từ khóa tiếng Việt như cười, buồn, cảm ơn, đồng ý, cà phê, hoa, quà… Chạm từ khóa để lọc emoji, không cần gõ.
+- Vuốt phím xóa sang trái rồi nhấc tay để xóa theo từ, viên chữ trên phím cho biết sẽ xóa mấy từ. Kéo về điểm bắt đầu để hủy.
+- Khi bật học cá nhân, ứng dụng tính độ lệch chạm trung bình riêng cho màn hình rộng và hẹp cùng xu hướng dùng tiếng Anh theo nhóm ứng dụng. Các thống kê tổng hợp này nằm trong tùy chọn nội bộ, có thể xóa cùng từ đã học.
+
+## Dùng thử
+
+Lần đầu cài đặt, sau khi chọn Zenboard làm bàn phím, trang cài đặt hiện hướng dẫn 5 bước có hình động: vuốt phím, emoji, giọng nói, bộ nhớ tạm, ẩn hiện thanh công cụ. Xem lại tại mục Hướng dẫn sử dụng. Máy cập nhật từ bản cũ không tự hiện. Mã nằm trong Guide.kt.
+
+Cài bản 0.7.4. Vuốt hàng số sang trái để mở icon, vuốt phải ở bất kỳ đâu để quay lại. Mở Zenboard, chọn Bật bàn phím, bật Zenboard, quay lại chọn bàn phím và thử trong ô nhập. Giữ dấu phẩy 420 ms để mở hoặc đóng tiện ích. Thanh dán tự trượt lên trong 60 giây sau khi sao chép, mỗi nội dung một viên: chạm để dán, giữ để xem thêm chữ, kéo ngang để xem thêm nội dung, vuốt lên để bỏ, × để xóa khỏi thanh (lịch sử không đổi). Nút ⌨ mở bộ chọn để chuyển về Samsung Keyboard. Nút ▣ dán nội dung, ✓ rà tối đa 512 ký tự trước con trỏ, giới hạn 40 từ lạ. Bấm gợi ý để sửa từng từ. Tránh dùng rà lỗi trên văn bản có định dạng vì đoạn từ vị trí sửa đến con trỏ có thể mất định dạng. Phím xóa ngay sau khi sửa tự động sẽ hoàn tác. Không lưu câu đã gõ. Khi bật “Học từ và cặp từ thường gõ” (mặc định bật), chỉ số lần dùng của từ và cặp từ được lưu, mã hóa trên thiết bị; ô mật khẩu và ô yêu cầu không cá nhân hóa không được học. Có nút xóa trong cài đặt. Bảng gõ tắt được lưu cục bộ. Lịch sử sao chép trên thiết bị mặc định tắt.
+
+## Kiểu gõ và sửa lỗi
+
+Chạm từng dòng trong cài đặt để chuyển kiểu gõ và mức sửa. Telex đầy đủ dùng w độc lập cho ư. Telex đơn giản dùng uw. Chọn VNI thì hàng số thêm dấu (1 đến 5 thanh, 6 mũ, 7 móc, 8 trăng, 9 đ, 0 bỏ thanh), gõ trùng số để lấy lại chữ số. Khi nhận ra tiếng Anh thì gợi ý từ tiếng Anh. Có tùy chọn cc/ch, gg/gi, kk/kh, nn/ng, qq/qu, pp/ph, tt/th, uu/ươ, phụ âm nhanh đầu và cuối, vị trí dấu cũ hoặc mới. Kiểm tra dạng âm tiết, gợi ý dấu, phím lân cận, thiếu, thừa, đảo chữ và một số cặp phụ âm. Tự sửa mặc định dùng danh sách lỗi phổ biến. Mở rộng lấy thêm ứng viên từ điển và có thể sửa sai tên riêng. Gõ tắt bật riêng với tự sửa. Tắt hoặc bật chuyển động tại “Hiệu ứng phím và từ bay khi vuốt”. Vuốt lên phím chữ có gợi ý để hoàn thành từ hoặc vuốt lên phím cách để nhận gợi ý sửa. Giữ phím cách để chuyển Telex, VNI và English.
+
+## Màn hình gập
+
+Chế độ tự động dùng chiều rộng từ 600 dp để chia đôi. Chỉnh riêng chiều cao cho màn rộng và hẹp. Bật hoặc tắt phím B bên trái. Vuốt Space để di chuyển con trỏ. Giữ xóa để lặp hoặc vuốt xóa sang trái. Giao diện theo chế độ sáng/tối hệ thống.
+
+## Giao diện
+
+Ba bộ: Samsung, BlackBerry (luôn tối, giữ phím chữ để gõ ký hiệu phụ) và Liquid Glass. Có thể đặt ảnh nền, ảnh được chép vào vùng riêng của ứng dụng, và chỉnh độ trong, hình dáng, khoảng cách của nút, chín kiểu hiệu ứng khi bấm. Từ gợi ý nằm trên phím, trên thanh hoặc cả hai; thêm tối đa hai chữ khi đủ chắc chắn. Nút Kiểm tra cập nhật chỉ mở trang Releases trong trình duyệt, ứng dụng không có quyền vào mạng. Tên gói vẫn là vn.labansung để cài đè được.
+
+## Kiểm chứng và giới hạn
+
+Kiểm tra JVM hiện có 18.507 ca gõ, sửa, gợi ý, chỗ chạm và lượt rà toàn bộ từ điển. Đã thử trên emulator Android 15 và máy thật Galaxy Z Fold7 (Android 17, bản 0.7.3): gõ Telex/VNI, sửa lỗi, hoàn tác, gập/mở, Chrome, Shopee, ẩn hàng số và dải điều hướng. Chưa xác nhận trên mọi ứng dụng soạn thảo; với ứng dụng không nhận composing text, bàn phím chốt phần đã gõ rồi chuyển sang nhập thẳng để không mất chữ. Bộ đo `benchViet` trên 85 câu viết tay (682 lượt đoán từ kế, 678 lượt hoàn thành từ) là phép đo mô phỏng trên máy tính, chưa đo trên điện thoại thật. Tự sửa xét phím chạm nhầm, quên dấu cách, cụm hay viết sai và hai từ đứng trước; bấm xóa ngay để hoàn tác. Gợi ý xét hai từ đứng trước. Chưa có dịch hay Galaxy AI.
+
+## Build
+
+Mở thư mục dự án trong Android Studio. Dùng Gradle 9.6.0, Android Gradle Plugin 9.1.0, SDK 36 và JBR của Android Studio. Tạo bản thử cài song song (gói `vn.labansung.trial`): `. ./toolchain.ps1; & $gradle testViet assembleDebug -PsideTest`. Chạy `& $gradle testViet` cho bộ kiểm thử JVM và `& $gradle benchViet` để đo gợi ý theo tập câu `too/bench/du-lieu.txt`. Mã nguồn trong src/main/java, cấu hình IME trong src/main/res/xml.
+
+## Dữ liệu tiếng Việt
+
+am-tiet.txt, next-vi.txt và open-vi.txt do too/du-lieu/tao-bang.py tạo từ: Wikipedia tiếng Việt (undertheseanlp/corpus.viwiki, CC BY-SA), lin-says/everyday-english-conversations (CC BY 4.0), TALPCo (CC BY 4.0), câu của Common Voice (CC0), hermitdave/FrequencyWords (CC BY-SA 4.0), YODAS2 (espnet/yodas2, CC BY 4.0, phụ đề tiếng Việt của các video YouTube do người đăng phát hành theo CC BY 3.0), Tatoeba (CC BY 2.0 FR) và cau-thuong.txt viết riêng cho Zenboard. en-common.txt lấy từ wordfreq (CC BY-SA 4.0). Ba bảng này phát hành theo CC BY-SA 4.0. Xem src/main/assets/LICENSES-data.txt.
+
+Từ 0.5.0 không còn dùng bảng của LabanKey, vi_VN.dic, phụ đề TED và bộ hội thoại không rõ giấy phép. Kho này không chứa các dữ liệu đó.
+
+## Đoán phím và sửa theo chỗ chạm
+
+Touches.kt giữ chỗ ngón tay chạm của từng phím trong từ đang gõ, chỉ trong bộ nhớ, và mất khi xong từ. Khi bấm dấu cách (Telex), Speller tìm từ hợp nhất với các chỗ chạm và hai từ đứng trước. Từ có thật đang hiện chỉ bị đổi khi từ kia hơn hẳn; viết tắt, từ đã giữ và cặp từ người dùng hay gõ được để yên. Chữ gõ tiếp từ phần cũ thì không có chỗ chạm nên dùng cách sửa trước đây. VNI đoán phím bằng bảng chữ không dấu dựng từ next-vi.txt. Từ gợi ý khi gõ Telex nằm trên phím phải bấm tiếp, kể cả phím dấu ("to": "tôi" ở o, "tới" ở w). Các hằng số chọn bằng giả lập, chưa đo trên điện thoại.
+
+## Tự học
+
+Suggest.kt tính gợi ý ở luồng nền từ một ảnh chụp phần đang gõ (Ask), Board.kt chỉ đặt kết quả lên phím nếu người dùng chưa gõ tiếp. Tệp học được chép nhanh rồi mới mã hóa và ghi, bàn phím không phải chờ.
+
+Habits.kt đếm số lần một từ đứng sau tối đa ba từ trước nó, lần gần đây nặng hơn. Guess.kt trộn số đếm đó với dữ liệu chung, ngữ cảnh càng dài và càng gặp nhiều thì người dùng càng lấn át. Ngưỡng hiện cụm tự chỉnh theo tỉ lệ đoán đúng. Trail.kt rút lại từ đã bị xóa và nhận ra lúc người dùng sửa lỗi. Dữ liệu nằm trong một tệp mã hóa trên máy, tối đa 24.000 dòng, không có giờ giấc hay tên ứng dụng.
+
+
+## Phần lấy từ VietTelex
+
+Thư mục src/main/java/viettelex lấy từ [VietTelex](https://github.com/ptrinh/VietTelex) (MIT, © 2026 Phil Trinh), một số tệp đã lược bớt: bộ xử lý Telex (thư mục core), chọn phím khi chạm lệch, dữ liệu emoji. Giấy phép nằm trong src/main/assets/LICENSE-VietTelex.txt. Cách bỏ dấu được so với ba bộ gõ khác là [bamboo-core](https://github.com/BambooEngine/bamboo-core), [Gõ Nhanh](https://github.com/khaphanspace/gonhanh.org) và [vi-rs](https://github.com/ZeroX-DG/vi-rs); không chép mã của ba bộ này. Thói quen: mỗi từ và cặp từ có trong từ điển được tính ngay từ lần gõ đầu, từ lạ từ lần thứ hai; từ bấm xóa để lấy lại sau khi máy sửa sẽ không bị sửa nữa.
+
+## Ký bản cài
+
+Bản thử nghiệm cài song song dùng `testViet assembleDebug -PsideTest` (gói `vn.labansung.trial`). Bản chính thức dùng `assembleRelease` với bốn biến `ZEN_STORE`, `ZEN_STORE_PASSWORD`, `ZEN_ALIAS`, `ZEN_KEY_PASSWORD` trỏ tới khóa ký phát hành riêng, không đưa khóa lên kho. Bản chính thức có gói `vn.labansung`, không cài đè lên bản thử `vn.labansung.trial` hay bản xem trước `vn.labansung.preview`. Hãy sao lưu khóa ký và mật khẩu ở nơi an toàn; mất khóa thì không thể cập nhật đè cho người dùng đã cài.
+
+## GitHub Actions
+
+Mỗi lần đẩy lên main hoặc chạy tay, Actions chạy `testViet`, `benchViet`, build bản thử và lưu APK thử làm artifact. Khi đẩy tag `v*`, Actions ký bản chính thức bằng khóa trong Secrets của kho rồi đưa vào mục Releases.

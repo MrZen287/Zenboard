@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<uses-permission android:name="android.permission.VIBRATE"/>
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-feature android:name="android.hardware.microphone" android:required="false"/>
+<queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
+<application android:label="${imeName}" android:icon="@mipmap/ic_app" android:allowBackup="false" android:theme="@style/App">
+<activity android:name=".Settings" android:configChanges="screenSize|smallestScreenSize|orientation|screenLayout|keyboardHidden" android:exported="true" android:windowSoftInputMode="adjustResize">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+</activity>
+<activity android:name=".ClipManager" android:exported="false" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"/>
+<activity android:name=".AskMic" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+<provider android:name=".ClipImages" android:authorities="${applicationId}.images" android:exported="false" android:grantUriPermissions="true"/>
+<service android:name=".Board" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
+<intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
+<meta-data android:name="android.view.im" android:resource="@xml/ime"/>
+</service></application></manifest>

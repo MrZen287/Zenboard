@@ -1,0 +1,3 @@
+<input-method android:icon="@mipmap/ic_app" xmlns:android="http://schemas.android.com/apk/res/android" android:supportsInlineSuggestions="true" android:settingsActivity="vn.labansung.Settings" android:supportsSwitchingToNextInputMethod="true">
+<subtype android:imeSubtypeLocale="vi_VN" android:imeSubtypeMode="keyboard"/>
+</input-method>

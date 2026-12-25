@@ -1,0 +1,1202 @@
+package vn.labansung
+import com.viettelex.keyboard.EmojiData
+import android.inputmethodservice.InputMethodService
+import android.content.*
+import android.content.res.Configuration
+import android.view.*
+import android.view.inputmethod.*
+import android.widget.*
+import android.text.InputType.*
+import android.graphics.Typeface
+import com.viettelex.keyboard.*
+
+class Board:InputMethodService(){
+ private val p by lazy {prefs()}
+ private fun enabled(key:String,d:Boolean=true)=p.getBoolean(key,d)
+ private fun idx(key:String)=p.getInt(key,0)
+ private val lex by lazy {Lexicon(assets.open("am-tiet.txt").bufferedReader().use{it.readLines()},
+  assets.open("en-common.txt").bufferedReader().use{it.readLines()})}
+ private val english by lazy {English(assets.open("en-common.txt").bufferedReader().use{it.readLines()})}
+ private val fixes=Fixes.words
+ private var skin=Skin(0,false,null,0f,.5f)
+ private val haptics by lazy {Haptics(this)}
+ // Từ người dùng đã bấm xóa để hoàn tác, không sửa lại nữa.
+ private val rejected=hashSetOf<String>()
+ private var before=""
+ private var earlier=""
+ private val trail=Trail()
+ /** Loại ứng dụng đang gõ, một chữ cái, xem [Habits.learn]. */
+ private var kind=""
+ private var selection=-1
+ private var systemPicker=false
+ private var englishWord=false
+ // Chữ dài nhất đã thấy trước khi bấm xóa trong từ đang gõ.
+ private var slip=""
+ private var shortcuts=mapOf<String,String>()
+ private var raw=""
+ /** Phần đang gõ giữ nguyên từng chữ vì không có cách gõ dấu tương ứng. */
+ private var literal=false
+ @Volatile private var model:WordModel?=null
+ private var previous=""
+ private var shown=""
+ private var undo:Pair<String,String>?=null
+ private var symbols=false
+ private var shift=false
+ private var locked=false
+ private var lastShift=0L
+ private var lastSpace=0L
+ private var languageAllowed=false
+ private var latin=false
+ private var direct=false
+ private var numeric=false
+ private var emoji=false
+ private var wide=false
+ private var split=false
+ private var dark=false
+ private var more=false
+ private var manualTools=false
+ private var languages=false
+ private val spaces=mutableListOf<KeyFace>()
+ private fun toggleTools(){
+  if(!manualTools && !enabled("tools"))return
+  languages=false
+  manualTools=!manualTools
+  more=false
+  toolbar();showClips()
+ }
+ private var navInset=0
+ private fun px(reference:Int)=kotlin.math.round(reference*resources.displayMetrics.density/2.7125f).toInt()
+ /** Chỗ phải chừa khi bàn phím hạ sát đáy: thanh ba nút nếu có, hoặc vạch vuốt. */
+ private var lowest=0
+ private var lowered=false
+ /** Hạ sát đáy thì ẩn hàng nút ẩn/đổi bàn phím mà Android vẽ dưới phím (từ Android 14), để phím dùng được chỗ đó. */
+ private fun dock(){
+  if(android.os.Build.VERSION.SDK_INT<34)return
+  val low=idx("dock")==1 && !floating
+  if(low==lowered)return
+  lowered=low
+  window?.window?.insetsController?.let{if(low)it.hide(WindowInsets.Type.captionBar()) else it.show(WindowInsets.Type.captionBar())}
+ }
+ /** Đáy bàn phím thuộc cửa sổ IME; tắt lớp phủ tương phản của hệ thống và đổi màu biểu tượng theo giao diện đang dùng. */
+ private fun bars(dark:Boolean){
+  val w=window?.window?:return
+  w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+  @Suppress("DEPRECATION") w.navigationBarColor=0
+  @Suppress("DEPRECATION") w.isNavigationBarContrastEnforced=false
+  w.insetsController?.setSystemBarsAppearance(if(dark)0 else WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+ }
+ private fun safeBottom(){
+  val padding=if(floating)dp(8) else if(idx("dock")==1)lowest+dp(listOf(0,8,16,24)[idx("bottom")]) else maxOf(navInset,px(if(wide)170 else 145))+dp(listOf(0,8,16,24)[idx("bottom")])
+  if(root.paddingBottom!=padding)root.setPadding(root.paddingLeft,0,root.paddingRight,padding)
+ }
+ private lateinit var root:SwipeRoot
+ private var hints:HintLayer?=null
+ private var fx:PressLayer?=null
+ private var flight:WordFlight?=null
+ private var press=0
+ /** Từ gợi ý nằm ở đâu: 0 trên phím, 1 trên thanh, 2 cả hai. */
+ private var place=0
+ private var words=listOf<Clip>()
+ private var motion=true
+ private lateinit var bar:LinearLayout
+ private var shiftKey:TextView?=null
+ private val letters=mutableListOf<KeyFace>()
+ // Phím đang giữ mà chưa thành chữ. Chạm phím kế tiếp thì chốt ngay để không đảo thứ tự khi gõ hai ngón.
+ private var waiting:(()->Unit)?=null
+ private var aim:TelexKeyPrior?=null
+ @Volatile private var speller:Speller?=null
+ /** Chỗ chạm của từ đang gõ, và của phím sắp được nhận. */
+ private var touches=Touches.NONE
+ private var struck:FloatArray?=null
+ private var options=Options()
+ // Vừa xong một từ: gợi ý từ kế tiếp dù chưa gõ chữ nào.
+ private var next=false
+ private lateinit var clips:ClipController
+ /** Trang đang thay chỗ các phím: "" là không có, clip, edit, snip, voice. */
+ private var panel=""
+ private var panelOpen get()=panel.isNotEmpty()
+  set(on){panel=if(on)"clip" else ""}
+ private var secureField=false
+ private var noLearn=false
+ // Ô không muốn bị tự sửa: vẫn có dấu và gợi ý.
+ private var quiet=false
+ private var address=false
+ private var symbolPage=0
+ /** Hàng vuốt sang trái để mở emoji: hàng số, hoặc hàng phím trên cùng khi hàng số đang ẩn. */
+ private var numberRow:View?=null
+ /** Trang chữ đang không có hàng số, xem [InputPolicy.noDigits]. */
+ private var bare=false
+ private var canSwipe=false
+ private var inlineEpoch=0
+ private val inlineViews=mutableListOf<View>()
+ override fun onCreate(){
+  super.onCreate()
+  Guide.prime(p)
+  if(enabled("photo",false))kotlin.concurrent.thread(name="Photo",isDaemon=true){Photo.get(this)}
+  kotlin.concurrent.thread(name="WordModel",isDaemon=true){
+   try { model=WordModel{assets.open(it)};lex.known("a");english.predictions("a");mainExecutor.execute{if(isInputViewShown)toolbar()};speller=model?.let(::Speller) }
+   catch(e:java.io.IOException){android.util.Log.w("Zenboard","Word data unavailable",e)}
+  }
+  Personal.start(this)
+  EmojiPanel.prepare()
+  KeyboardData.install{name->assets.open(name).use{java.nio.ByteBuffer.wrap(it.readBytes())}}
+  kotlin.concurrent.thread(name="Aim",isDaemon=true){aim=TelexKeyPrior.warmUp()}
+  if(!p.contains("foldGeometry")){
+   val edit=p.edit().putBoolean("foldGeometry",true)
+   if(idx("layout")==2)edit.putInt("layout",0)
+   edit.apply()
+  }
+  Fold.migrate(p)
+  clips=ClipController(this){showClips()}
+ }
+ // Sau khi gập/mở máy, Android có thể giữ cửa sổ bàn phím trong suốt. Ẩn rồi hiện lại một lần khi đã ổn định.
+ private val timer=android.os.Handler(android.os.Looper.getMainLooper())
+ private var healing=false
+ private var host:String?=null
+ private var tries=0
+ private var steady=0
+ // Lệnh hiện có thể bị nuốt khi ứng dụng cũng đang đổi cỡ, nên kiểm lại vài lần cho tới khi bàn phím đứng yên trên màn hình.
+ private val showAgain=object:Runnable{override fun run(){
+  if(!healing)return
+  steady=if(tries>0 && isInputViewShown)steady+1 else 0
+  if(steady>=2 || tries>=12){healing=false;return}
+  if(steady==0 && currentInputStarted && (currentInputEditorInfo?.inputType?:0)!=TYPE_NULL)requestShowSelf(0)
+  tries++
+  timer.postDelayed(this,200L+60*tries)
+ }}
+ private val heal=Runnable{
+  if(isInputViewShown && currentInputStarted){healing=true;tries=0;steady=0;host=currentInputEditorInfo?.packageName;requestHideSelf(0);timer.postDelayed(showAgain,140)}
+ }
+ private fun stopHealing(){healing=false;timer.removeCallbacks(heal);timer.removeCallbacks(showAgain)}
+ override fun onConfigurationChanged(newConfig:Configuration){
+  val visible=isInputViewShown || healing
+  super.onConfigurationChanged(newConfig)
+  stopHealing()
+  if(visible)timer.postDelayed(heal,420)
+ }
+ override fun onDestroy(){stopHealing();timer.removeCallbacks(backToWords);thinker.shutdown();clips.destroy();super.onDestroy()}
+ override fun onFinishInputView(finishingInput:Boolean){
+  FixBurst.clear();flight?.clear();waiting=null
+  // Android đã chốt chữ đang gõ khi ẩn bàn phím, giữ lại sẽ gõ lặp.
+  if(raw.isNotEmpty()){ic?.finishComposingText();clear()}
+  val had=panelOpen;panelOpen=false
+  clips.stop();Personal.flush();saveTouch()
+  if(::bar.isInitialized)bar.removeAllViews()
+  clipBar?.drop()
+  if(::root.isInitialized && had)root.removeAllViews()
+  inlineEpoch++;inlineViews.clear()
+  super.onFinishInputView(finishingInput)
+ }
+ override fun onCreateInlineSuggestionsRequest(uiExtras:android.os.Bundle):InlineSuggestionsRequest?{
+  if(!enabled("inline") || currentInputEditorInfo?.packageName==packageName)return null
+  val spec=android.widget.inline.InlinePresentationSpec.Builder(android.util.Size(dp(44),dp(32)),
+   android.util.Size(dp(260),dp(40)))
+   .setStyle(androidx.autofill.inline.UiVersions.newStylesBuilder()
+    .addStyle(androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder().build()).build()).build()
+  return InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(4).build()
+ }
+ override fun onInlineSuggestionsResponse(response:InlineSuggestionsResponse):Boolean{
+  val epoch=++inlineEpoch
+  inlineViews.clear()
+  toolbar()
+  if(!enabled("inline") || currentInputEditorInfo?.packageName==packageName)return false
+  for(s in response.inlineSuggestions.take(4)){
+   s.inflate(this,android.util.Size(-2,-2),mainExecutor){view->
+    if(view!=null && epoch==inlineEpoch){inlineViews.add(view);toolbar()}
+   }
+  }
+  return true
+ }
+ private fun pasteEntry(e:Entry){
+  val conn=ic?:return
+  val pasted=if(!e.photo)conn.commitText(e.text,1) else {
+   val accepts=currentInputEditorInfo?.contentMimeTypes?.any{ClipDescription.compareMimeTypes("image/png",it)}==true
+   accepts && runCatching{
+    val uri=android.net.Uri.parse("content://$packageName.images/"+e.id)
+    val content=InputContentInfo(uri,ClipDescription("Zenboard",arrayOf("image/png")),null)
+    conn.commitContent(content,InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,null)
+   }.getOrDefault(false)
+  }
+  if(pasted){panelOpen=false;drawBoard()}
+  else Toast.makeText(this,"Ô nhập không hỗ trợ nội dung này",Toast.LENGTH_SHORT).show()
+ }
+ private val ic get()=currentInputConnection
+ override fun onEvaluateFullscreenMode()=false
+ override fun onCreateInputView():View{
+  lowered=false
+  root=SwipeRoot(this,{_,y->
+   val row=numberRow
+   canSwipe=!numeric && !direct && !secureField && !panelOpen && (emoji || row!=null && y>=row.top && y<row.bottom)
+   canSwipe
+  },{left->canSwipe && left!=emoji},{left->end();emoji=left;symbols=false;drawBoard()}).apply{orientation=LinearLayout.VERTICAL}
+  hints=HintLayer(root);fx=PressLayer(root)
+  root.setOnApplyWindowInsetsListener{_,insets->
+   navInset=insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+   val buttons=insets.getInsets(WindowInsets.Type.tappableElement()).bottom
+   val strip=insets.getInsets(WindowInsets.Type.captionBar()).bottom
+   lowest=when{
+    buttons>0->maxOf(buttons,navInset)
+    // Máy vẫn vẽ hàng nút dưới bàn phím thì không đè lên.
+    strip>0 || android.os.Build.VERSION.SDK_INT<34->maxOf(strip,navInset)
+    else->minOf(navInset,dp(16)).coerceAtLeast(dp(4))
+   }
+   safeBottom()
+   insets
+  }
+  clipBar=ClipBar(this,{c->
+   // Vừa gõ thêm mà gợi ý mới chưa tới thì từ trên thanh là của chữ cũ, không dùng.
+   if(c.kind==Clip.Kind.WORD){if(fresh)pick(c.text);return@ClipBar true}
+   end()
+   (ic?.commitText(c.text,1)==true).also{if(it){clips.used(c);lastSpace=0}}
+  },{clips.remove(it);if(clips.shown.isEmpty()){clips.dismiss();clipBar?.hide()}},{clips.dismiss();if(place>0)timer.postDelayed(backToWords,1450)},{clips.left()},{shell?.requestLayout()})
+  bar=LinearLayout(this).apply{gravity=Gravity.CENTER;visibility=View.GONE}
+  val shelf=FrameLayout(this).apply{
+   addView(clipBar,FrameLayout.LayoutParams(-1,-2))
+   addView(bar,FrameLayout.LayoutParams(-1,dp(46),Gravity.BOTTOM))
+  }
+  case=LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL;clipChildren=false
+   addView(shelf,LinearLayout.LayoutParams(-1,-2));addView(root,LinearLayout.LayoutParams(-1,-2))
+  }
+  shell=FrameLayout(this).apply{
+   addView(case,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
+   addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->if(floating && !dragging)land()}
+   clipChildren=false
+  }
+  case!!.setWillNotDraw(false)
+  flight=WordFlight(case!!);hints?.flight=flight
+  drawBoard()
+  return shell!!
+ }
+ private var clipBar:ClipBar?=null
+ override fun onWindowShown(){super.onWindowShown();showClips()}
+ private var shell:FrameLayout?=null
+ private var case:LinearLayout?=null
+ /** Bàn phím nổi: khung nhỏ kéo đi được, ứng dụng dùng trọn màn hình. */
+ private var floating=false
+ private val curve=object:ViewOutlineProvider(){override fun getOutline(v:View,o:android.graphics.Outline){o.setRoundRect(0,0,v.width,v.height,dp(20).toFloat())}}
+ private fun frame(){
+  val box=case?:return;val out=shell?:return
+  val screen=resources.displayMetrics
+  out.minimumHeight=if(floating)getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.height() else 0
+  box.layoutParams=if(floating)FrameLayout.LayoutParams(minOf(dp(392),(screen.widthPixels*.92f).toInt()),-2,Gravity.TOP or Gravity.LEFT) else FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM)
+  root.clipToOutline=floating;root.outlineProvider=if(floating)curve else ViewOutlineProvider.BACKGROUND
+  root.elevation=if(floating)dp(10).toFloat() else 0f
+  if(floating)land() else{box.translationX=0f;box.translationY=0f}
+ }
+ /** Đặt khung nổi vào chỗ đã nhớ, luôn nằm trọn trong màn hình. */
+ private fun land(){
+  val box=case?:return;val out=shell?:return
+  if(box.width==0 || out.height==0)return
+  val sky=(clipBar?.height?:0)
+  val freeX=(out.width-box.width).coerceAtLeast(0).toFloat()
+  val low=-sky+dp(36).toFloat();val high=maxOf(low,out.height-box.height-maxOf(navInset,dp(14)).toFloat())
+  box.translationX=freeX*p.getFloat("floatX",.5f);box.translationY=low+(high-low)*p.getFloat("floatY",.86f)
+ }
+ private var dragging=false
+ private fun drag(dx:Float,dy:Float,end:Boolean){
+  dragging=!end
+  val box=case?:return;val out=shell?:return
+  val sky=(clipBar?.height?:0)
+  val freeX=(out.width-box.width).coerceAtLeast(0).toFloat()
+  val low=-sky+dp(36).toFloat();val high=maxOf(low,out.height-box.height-maxOf(navInset,dp(14)).toFloat())
+  box.translationX=(box.translationX+dx).coerceIn(0f,freeX);box.translationY=(box.translationY+dy).coerceIn(low,high)
+  if(end){
+   p.edit().putFloat("floatX",if(freeX>0)box.translationX/freeX else .5f).putFloat("floatY",if(high>low)(box.translationY-low)/(high-low) else 1f).apply()
+   out.requestLayout()
+  }
+ }
+ private fun float(on:Boolean){end();p.edit().putBoolean("float",on).apply();drawBoard();showClips()}
+ private val backToWords=Runnable{showClips()}
+ private fun showClips(){
+  val view=clipBar?:return
+  if(panelOpen || manualTools || faces.isNotEmpty() && !emoji || (inlineViews.isNotEmpty() && raw.isEmpty()) || secureField || !isInputViewShown){view.drop();return}
+  val copied=clips.shown
+  // Đang gõ dở thì nhường thanh cho từ gợi ý.
+  if(place>0 && !direct && enabled("spell") && (raw.isNotEmpty() || copied.isEmpty()))view.show(if(emoji || symbols)emptyList() else words,true)
+  else view.show(copied)
+ }
+ /** Hỏi ứng dụng con trỏ đang ở đâu, để từ vừa chọn bay tới đúng chỗ. Không trả lời cũng không sao. */
+ private fun askCursor(){if(flight?.busy==true)runCatching{ic?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)}}
+ override fun onUpdateCursorAnchorInfo(info:CursorAnchorInfo?){
+  super.onUpdateCursorAnchorInfo(info)
+  val x=info?.insertionMarkerHorizontal?:return
+  if(x.isNaN() || info.insertionMarkerTop.isNaN() || info.insertionMarkerBottom.isNaN())return
+  val at=floatArrayOf(x,info.insertionMarkerTop,x,info.insertionMarkerBottom)
+  info.matrix.mapPoints(at)
+  flight?.aim(at[0],at[1],at[3])
+ }
+ private val corner=IntArray(2)
+ /** Vùng trong suốt phía trên phím không chiếm chỗ của ứng dụng và không nhận chạm, trừ phần thanh dán đang hiện. */
+ override fun onComputeInsets(out:Insets){
+  super.onComputeInsets(out)
+  val view=clipBar?:return
+  val box=case?:return
+  if(!box.isShown || box.height==0)return
+  view.getLocationInWindow(corner)
+  val strip=if(::bar.isInitialized && bar.visibility==View.VISIBLE)dp(46) else view.space
+  val top=corner[1]+view.height-strip
+  val room=if(floating)shell?.height?:top else top
+  out.contentTopInsets=room;out.visibleTopInsets=room
+  out.touchableInsets=Insets.TOUCHABLE_INSETS_REGION
+  out.touchableRegion.set(corner[0],top,corner[0]+box.width,corner[1]+box.height)
+ }
+ override fun onStartInput(info:EditorInfo,restarting:Boolean){
+  super.onStartInput(info,restarting)
+  selection=if(info.initialSelStart==info.initialSelEnd)info.initialSelStart else -1
+  systemPicker=runCatching{
+   val key="show_keyboard_button"
+   android.provider.Settings.Secure.getInt(contentResolver,key,0)==1 ||
+    android.provider.Settings.Global.getInt(contentResolver,key,0)==1
+  }.getOrDefault(false)
+  if(healing && info.packageName!=host)stopHealing()
+  waiting=null
+  if(!restarting){clear();faces=emptyList();typedFace="";symbols=false;emoji=false;locked=false;lastSpace=0;next=false;resetWords();trail.clear();rejected.clear()}
+  languages=false;manualTools=false;panelOpen=false;secureField=ClipController.protectedField(info)
+  noLearn=secureField || info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING!=0
+  inlineEpoch++;inlineViews.clear()
+  val type=info.inputType
+  Personal.start(this)
+  kind=when{
+   noLearn || !enabled("personal") || !enabled("kinds")->""
+   enabled("perApp")->InputPolicy.appId(AppKind.of(info),info.packageName.orEmpty())
+   else->AppKind.of(info)
+  }
+  numeric=(type and TYPE_MASK_CLASS) in listOf(TYPE_CLASS_NUMBER,TYPE_CLASS_PHONE,TYPE_CLASS_DATETIME)
+  latin=idx("input")==2
+  // Một số ứng dụng (như Shopee) tự vẽ ô nhập và khai báo lớp TYPE_NULL kèm cờ văn bản. Vẫn nhận dạng là ô văn bản để gõ dấu và gợi ý.
+  direct=!InputPolicy.editable(type) || (type and TYPE_MASK_VARIATION) in listOf(TYPE_TEXT_VARIATION_PASSWORD,TYPE_TEXT_VARIATION_WEB_PASSWORD,TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,TYPE_TEXT_VARIATION_EMAIL_ADDRESS,TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+  languageAllowed=!direct
+  direct=direct || latin
+  // Thanh địa chỉ và nhiều ô tìm kiếm trên web yêu cầu tắt gợi ý. Ở đó vẫn gợi ý để chọn, chỉ không tự sửa.
+  address=languageAllowed && type and TYPE_MASK_VARIATION==TYPE_TEXT_VARIATION_URI
+  quiet=address || type and TYPE_TEXT_FLAG_NO_SUGGESTIONS!=0
+  if(direct){clear();emoji=false;next=false;locked=false}
+  options=Options(if(idx("mode")==1)1 else 0,enabled("enh",false),enabled("ini",false),enabled("fin",false),enabled("modern",false),enabled("en"),idx("input")==1)
+  shortcuts=p.getString("pairs","ko=không\ndc=được\nđc=được\nntn=như thế nào").orEmpty().lines().filter{'=' in it}.associate{it.substringBefore('=').trim().lowercase() to it.substringAfter('=').trim()}
+  shift=!direct && enabled("caps") && (type and TYPE_TEXT_FLAG_CAP_SENTENCES)!=0 && info.initialSelStart==0 && raw.isEmpty()
+ }
+ override fun onStartInputView(info:EditorInfo,restarting:Boolean){
+  super.onStartInputView(info,restarting)
+  clips.start(info);ask=null;tips=null
+  if(secureField)Trace.clear()
+  if(restarting && raw.isNotEmpty()){
+   val conn=ic
+   val pos=info.initialSelStart
+   if(conn!=null && pos>=shown.length && pos==info.initialSelEnd &&
+      conn.getTextBeforeCursor(shown.length,0)?.toString()==shown){
+    if(!conn.setComposingRegion(pos-shown.length,pos))clear() else conn.setComposingText(clean(shown),1)
+   }else clear()
+  }
+  if(::root.isInitialized)drawBoard()
+ }
+ override fun onFinishInput(){
+  clips.stop();clear();super.onFinishInput()}
+ override fun onUpdateSelection(os:Int,oe:Int,s:Int,e:Int,cs:Int,ce:Int){
+  super.onUpdateSelection(os,oe,s,e,cs,ce)
+  selection=if(s==e)s else -1
+  if(s!=os || e!=oe)follow()
+  if(raw.isNotEmpty() && (ce>=0 && (s!=ce || e!=ce) || ce<0 && s!=os && ic?.getTextBeforeCursor(shown.length,0)?.toString()!=shown)){
+   ic?.finishComposingText();clear();toolbar()
+  }
+ }
+ private fun clear(){englishWord=false;raw="";literal=false;shown="";slip="";undo=null;touches=Touches.NONE}
+ private fun resetWords(){previous="";before="";earlier=""}
+ private fun pushWord(w:String){earlier=before;before=previous;previous=w}
+ /** Tối đa ba từ đứng trước con trỏ, từ gần nhất ở cuối. */
+ private fun context()=listOf(earlier,before,previous).takeLastWhile{it.isNotEmpty()}
+ private val personal get()=enabled("personal") && !noLearn && !direct
+ private fun <T> guess(f:(Guess)->T)=model?.let{Personal.guess(it,personal,kind,lex::known,f)}
+ /** Không để trình soạn thảo tự thêm gạch chân cho chữ đang gõ. */
+ private fun clean(s:String)=android.text.SpannableString(s).apply{
+  if(isNotEmpty())setSpan(android.text.style.BackgroundColorSpan(0),0,length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+ }
+ private fun buzz(v:View,event:Haptics.Event){if(enabled("vibe"))haptics.play(v,idx("vibeLevel"),idx("vibeStyle"),event)}
+ private fun readContext(skip:Int=0){
+  resetWords()
+  if(secureField)return
+  val text=ic?.getTextBeforeCursor(64,0)?.toString()?.dropLast(skip)?.takeIf{it.endsWith(' ')}?:return
+  tail(text).takeLast(3).forEach(::pushWord)
+ }
+ /** Các chữ liền nhau ở cuối [text], dừng ở dấu câu. */
+ private fun tail(text:String)=text.trimEnd().split(' ').takeLastWhile{w->w.isNotEmpty() && w.all{it.isLetter()}}
+ /** Con trỏ nằm ngay sau một chữ đã viết: lấy lại chữ đó để gõ tiếp hoặc thêm dấu. */
+ private fun resume(){
+  if(secureField || direct || address)return
+  val conn=ic?:return
+  if(!conn.getSelectedText(0).isNullOrEmpty())return
+  val text=conn.getTextBeforeCursor(24,0)?.toString()?:return
+  val word=text.takeLastWhile{it.isLetter()}
+  if(word.length !in 1..10 || word.length==text.length && text.length>=24)return
+  // Không đụng tới tên miền, tên người dùng, chữ dính số.
+  if(text.dropLast(word.length).lastOrNull()?.let{it.isDigit() || it in "@./_-#:"}==true)return
+  if(conn.getTextAfterCursor(1,0)?.firstOrNull()?.isLetterOrDigit()==true)return
+  val typed=Viet.keys(word,options)
+  trail.erased=true
+  readContext(word.length)
+  conn.beginBatchEdit()
+  try{
+   val cursor=conn.getExtractedText(ExtractedTextRequest(),0)?.let{it.startOffset+it.selectionStart}
+   // Never delete text merely to regain composition in a limited editor.
+   val pos=cursor?:selection
+   val taken=pos>=word.length && conn.getTextBeforeCursor(word.length,0)?.toString()==word &&
+    conn.setComposingRegion(pos-word.length,pos)
+   if(taken){raw=typed?:word;literal=typed==null;shown=word}
+  }finally{conn.endBatchEdit()}
+ }
+ /** Người dùng từng bấm xóa để lấy lại đúng từ này. */
+ private fun uses(a:String,b:String)=personal && Personal.uses(a,b)
+ private fun settled(w:String)=w.lowercase() in rejected || (personal && Personal.kept(w))
+ private fun fixed():String{
+  if(quiet || literal || englishWord || settled(shown))return shown
+  if(enabled("short"))(shortcuts[raw.lowercase()]?:shortcuts[shown.lowercase()])?.let{return Viet.format(raw,it)}
+  if(idx("level")==1 || !enabled("spell") || InputPolicy.protectedName(raw,previous))return shown
+  if(personal && !lex.known(shown))Personal.fix(shown,true)?.let{return Viet.format(shown,it)}
+  fixes[shown.lowercase()]?.let{return Viet.format(raw,it)}
+  return repaired()?:shown
+ }
+ private fun ratio()=if(idx("level")==2)100.0 else 600.0
+ private fun repaired():String?{
+  val m=model?:return null
+  if(direct || secureField || englishWord || literal || settled(shown))return null
+  tips?.takeIf{fresh && it.checked && it.ask.raw==raw && it.ask.shown==shown}?.let{return it.repair}
+  return brain.repaired(question(m))
+ }
+ private fun plainKeys()=Suggest.plain(raw,options,literal)
+ private fun split(m:WordModel)=plainKeys()?.let{lex.split(it,shown,options.copy(vni=false),m,previous,before)}
+ private fun proof(){
+  if(direct)return
+  val conn=ic?:return
+  end()
+  bar.visibility=View.VISIBLE
+  val original=conn.getTextBeforeCursor(512,0)?.toString().orEmpty()
+  val problems=Regex("""\p{L}+""").findAll(original).filter{it.value.length in 2..10 && !lex.known(it.value)}.take(40).toList()
+  fun review(start:Int){
+   for(i in start until problems.size){
+    val m=problems[i]
+    val alternatives=listOfNotNull(fixes[m.value.lowercase()]?.let{Viet.format(m.value,it)})+lex.suggest(m.value,model,original.take(m.range.first).trimEnd().takeLastWhile{it.isLetter()})
+    if(alternatives.isEmpty())continue
+    bar.removeAllViews()
+    key(bar,m.value+" →",tool=true,choose={review(i+1)})
+    for(replacement in alternatives.distinct().take(2)){
+     key(bar,replacement,tool=true,choose={
+      if(conn.getTextBeforeCursor(512,0)?.toString()==original && conn.getSelectedText(0).isNullOrEmpty()){
+       val tail=original.substring(m.range.first)
+       val corrected=replacement+tail.drop(m.value.length)
+       if(replaceTail(conn,tail,corrected))undo=corrected to tail
+      }
+      toolbar()
+     })
+    }
+    key(bar,"Bỏ qua",tool=true,choose={review(i+1)})
+    key(bar,"×",.5f,true,choose={toolbar()})
+    return
+   }
+   toolbar()
+   Toast.makeText(this,"Không còn gợi ý sửa",Toast.LENGTH_SHORT).show()
+  }
+  review(0)
+ }
+ private fun compose(){
+  touches=touches.follow(raw,struck);struck=null
+  val prefersEnglish=personal && kind.isNotEmpty() && adapt.getInt("en"+kind,0)>=5
+  val englishContext=options.english && !options.vni && !literal &&
+   lex.keepEnglish(raw,context(),prefersEnglish)
+  englishWord=englishContext
+  shown=if(literal || englishContext)raw else lex.show(raw,options,previous,enabled("valid"))
+  if(shown==raw && !literal && !englishContext)Viet.render(raw,options,previous).let{if(it.lowercase() in fixes)shown=it}
+  if(ic?.setComposingText(clean(shown),1)==false){
+   // Một số ô nhập không nhận composing text: chốt phần đang có rồi nhập thẳng để không mất chữ.
+   direct=true;languageAllowed=false
+   if(shown.isNotEmpty())ic?.commitText(shown,1)
+   clear();next=false;toolbar();return
+  }
+  toolbar()
+ }
+ private fun learn(word:String){
+  if(!personal || direct)return
+  // Ô tìm kiếm và thanh địa chỉ: chỉ học từ tiếng Việt, bỏ qua tên miền hay tên đăng nhập.
+  if(quiet && !lex.known(word))return
+  val before=context()
+  // Từ đã học mà vừa bị xóa thì rút lại. Gõ chữ gần giống vào đúng chỗ đó nghĩa là chữ cũ gõ sai.
+  val gone=trail.removed(before)
+  gone.forEach{Personal.forget(it.before,it.word,kind)}
+  gone.lastOrNull()?.let{if(it.before==before && !lex.known(it.word) && Trail.alike(it.word,word))Personal.correct(it.word,word)}
+  if(kind.isNotEmpty() && !quiet){
+   val language=when{lex.foreign(word) && !lex.known(word)->1;lex.known(word) && !lex.foreign(word)->-1;else->0}
+   if(language!=0)adapt.edit().putInt("en"+kind,(adapt.getInt("en"+kind,0)+language).coerceIn(-12,12)).apply()
+  }
+  Personal.learn(before,word,kind,model,lex::known)
+  trail.add(before,word)
+ }
+ /** Người dùng chọn từ gợi ý, có thể gồm nhiều chữ. */
+ private fun pick(offered:String){
+  if(raw.isEmpty()){
+   if(ic?.getTextBeforeCursor(1,0)?.lastOrNull()?.isLetterOrDigit()==true)ic?.commitText(" ",1)
+   if(ic?.commitText(offered+" ",1)!=true)return
+   undo=null;chain(offered)
+   next=true;toolbar()
+  }else end(" ",offered)
+  lastSpace=0
+  if(!locked){shift=false;updateCase()}
+ }
+ /** Học và nhớ ngữ cảnh lần lượt từng chữ của cụm vừa chọn. */
+ private fun chain(words:String)=words.split(' ').filter{it.isNotEmpty()}.forEach{learn(it);pushWord(it)}
+ /** Thay [old] ngay trước con trỏ. Chỉ thay khi ứng dụng xác nhận đúng vùng chọn. */
+ private fun replaceTail(conn:InputConnection,old:String,value:String):Boolean{
+  if(old.isEmpty() || !conn.getSelectedText(0).isNullOrEmpty() || conn.getTextBeforeCursor(old.length,0)?.toString()!=old)return false
+  val pos=conn.getExtractedText(ExtractedTextRequest(),0)?.let{it.startOffset+it.selectionStart}?:selection
+  conn.beginBatchEdit()
+  return try{
+   if(pos<old.length || !conn.setSelection(pos-old.length,pos))return false
+   if(conn.getSelectedText(0)?.toString()==old && conn.commitText(value,1))return true
+   conn.setSelection(pos,pos)
+   false
+  }finally{conn.endBatchEdit()}
+ }
+ private fun end(sep:String="",choice:String?=null){
+  val original=shown
+  val typed=raw.isNotEmpty()
+  // Trong thanh địa chỉ, chữ liền trước dấu chấm hay gạch chéo là tên miền nên giữ nguyên phím đã gõ.
+  val domain=address && choice==null && sep.isNotEmpty() && sep[0] in "./:-_"
+  var word=choice?:if(domain)raw else if(raw.isEmpty() || sep.isEmpty())shown else fixed()
+  val auto=choice==null && !literal && !englishWord && !InputPolicy.protectedName(raw,previous) && typed && sep.isNotEmpty() && !quiet && !direct && !secureField && enabled("spell") && idx("level")!=1
+  val known=model
+  if(auto && word==original && known!=null && !settled(shown)){
+   if(!lex.known(word))split(known)?.let{word=it.first+" "+it.second}
+   else if(Fixes.phrase(previous,word)==null && !uses(previous,word))
+    lex.context(word,known,previous,before,ratio())?.let{word=it}
+  }
+  // Từ sau có thể cho biết từ trước bị sai.
+  val phrase=if(!auto || settled(shown) || ' ' in word)null else Fixes.phrase(previous,word)
+   ?:known?.takeIf{previous.isNotEmpty() && !settled(previous) && !uses(before,previous) && !uses(previous,word)}
+    ?.let{lex.review(previous,word,it,before,ratio())}?.let{it to word}
+  val lead=previous
+  if(raw.isNotEmpty() && ic?.commitText(word,1)!=true){clear();toolbar();return}
+  var wrong=original
+  if(phrase!=null){
+   val old="$lead $word"
+   val conn=ic
+   val replacement=phrase.first+" "+phrase.second
+   if(conn!=null && replaceTail(conn,old,replacement)){
+    wrong="$lead $original";word=replacement
+   }
+  }
+  if(sep.isNotEmpty() && ic?.commitText(sep,1)!=true){clear();toolbar();return}
+  if(typed && personal && !direct && !domain && word.isNotEmpty() && wrong==original){
+   // Chọn gợi ý khác hẳn chữ đang gõ (ko ra không), hoặc xóa vài chữ rồi gõ lại: nhớ để lần sau tự đổi.
+   if(choice!=null && !Marks.plain(choice.lowercase()).startsWith(Marks.plain(original.lowercase())) && !lex.known(original))Personal.correct(original,choice)
+   else if(slip.length>=3 && !lex.known(slip) && lex.known(word) && !word.startsWith(slip,true) && !slip.startsWith(word,true) && Trail.alike(slip,word))Personal.correct(slip,word)
+  }
+  if(phrase!=null && wrong!=original)previous=phrase.first
+  if(typed)note(if(choice!=null)"[chọn gợi ý]" else sep.replace(" ","␣").ifEmpty{"[chốt]"},word)
+  clear()
+  if(wrong.isNotEmpty() && wrong!=word && !domain){
+   undo=(word+sep) to wrong
+   if(choice==null){
+    if(motion)spaces.firstOrNull()?.let{FixBurst.play(root,it,wrong,word,dark)}
+    spaces.firstOrNull()?.let{buzz(it,Haptics.Event.FIX)}
+   }
+  }
+  val last=word.substringAfterLast(' ')
+  if(typed && sep==" " && choice!=null)chain(word)
+  else if(typed && sep.isNotEmpty() && !domain)learn(last)
+  if(sep.isNotEmpty() && !(typed && sep==" " && choice!=null)){if(sep==" " && typed)pushWord(last) else resetWords()}
+  next=!direct && sep==" " && typed
+  toolbar()
+ }
+ /** Nhớ phím vừa bấm cho nút báo lỗi, chỉ trong bộ nhớ và không ghi ở ô kín. */
+ private fun note(key:String,result:String=shown){if(!secureField && !direct && !noLearn)Trace.add(key,result)}
+ private fun eraseWords(count:Int){
+  val conn=ic?:return
+  if(!conn.getSelectedText(0).isNullOrEmpty())return
+  val prefix=conn.getTextBeforeCursor(1024,0)?.toString()?:return
+  val n=InputPolicy.eraseLength(prefix,count)
+  if(n==0 || n==1024)return
+  conn.beginBatchEdit()
+  try{
+   if(!conn.finishComposingText())return
+   clear();next=false
+   if(conn.getTextBeforeCursor(n,0)?.toString()==prefix.takeLast(n) && conn.deleteSurroundingText(n,0)){
+    trail.erased=true;resetWords();lastSpace=0
+   }
+  }finally{conn.endBatchEdit();toolbar()}
+ }
+ private fun back(){
+  if(next){next=false;toolbar()}
+  val u=undo
+  if(raw.isNotEmpty()){
+   // Xóa đúng một chữ cái đang thấy, không phải một phím đã bấm.
+   if(shown.length>slip.length)slip=shown
+   lex.erase(raw,shown,options,previous,enabled("valid")).let{(keys,fixed)->raw=keys;literal=fixed}
+   if(raw.isEmpty()){ic?.commitText("",1);clear();toolbar()}else compose()
+   note("⌫")
+  }else if(u!=null && ic?.getTextBeforeCursor(u.first.length,0)?.toString()==u.first){
+   undo=null
+   if(ic?.let{replaceTail(it,u.first,u.second)}!=true)return
+   val kept=u.second.substringAfterLast(' ').lowercase()
+   rejected.add(kept)
+   if(personal){
+    Personal.keep(kept)
+    // Học lại đúng chữ người dùng muốn thay cho chữ máy đã sửa.
+    trail.pop()?.let{Personal.forget(it.before,it.word,kind)}
+   }
+  }else{undo=null;trail.erased=true;sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)}
+  lastSpace=0
+ }
+ private fun continuePartial(c:Char):Boolean{
+  if(!literal || raw.isEmpty())return false
+  val keys=Viet.continuePartial(shown,c,options)?:return false
+  val candidate=lex.show(keys,options,previous,enabled("valid"))
+  if(Marks.plain(candidate)!=Marks.plain(shown)+(if(c.isLetter() && (options.vni || c.lowercaseChar() !in "zsfrxj"))c.toString() else ""))return false
+  literal=false;raw=keys;undo=null;next=false;compose();note(c.toString())
+  return true
+ }
+ private fun type(text:String){
+  calm()
+  val c=text.singleOrNull()
+  val now=android.os.SystemClock.uptimeMillis()
+  if(direct){ic?.commitText(text,1)}
+  else if(c!=null && c.isDigit() && options.vni && !address && tone(c)){}
+  else if(c!=null && c.isLetter()){
+   if(raw.length>=48)end()
+   if(raw.isEmpty()){readContext();resume()}
+   if(!continuePartial(c)){next=false;undo=null;raw+=text;compose();note(text)}
+  }else if(text==" " && now-lastSpace in 1..400 && enabled("period") && ic?.getTextBeforeCursor(2,0)?.let{it.length==2 && it[0].isLetterOrDigit() && it[1]==' '}==true){
+   ic?.deleteSurroundingText(1,0);end(". ");shift=enabled("caps")
+  }else{
+   val punct=text in listOf(".",",","!","?",":",";")
+   if(punct && enabled("smart") && raw.isEmpty() && ic?.getTextBeforeCursor(2,0)?.let{it.length==2 && it[0].isLetterOrDigit() && it[1]==' '}==true)ic?.deleteSurroundingText(1,0)
+   end(text+if(punct && enabled("space",false))" " else "")
+   if(text in listOf(".","!","?") && enabled("caps"))shift=true
+  }
+  lastSpace=if(text==" ")now else 0
+  if(c?.isLetter()==true && !locked)shift=false
+  updateCase()
+  smile(text)
+ }
+ /** Số trong kiểu VNI: thêm dấu nếu có tác dụng lên chữ đang gõ, không thì là chữ số thường. */
+ private fun tone(c:Char):Boolean{
+  if(raw.isEmpty())resume()
+  if(raw.isEmpty() || raw.length>=48)return false
+  if(literal)return continuePartial(c)
+  val typed=raw+c
+  if(lex.show(typed,options,previous,enabled("valid"))==typed)return false
+  next=false;undo=null;raw=typed;compose();note(c.toString())
+  return true
+ }
+ private fun updateCase(){
+  shiftKey?.isActivated=shift;shiftKey?.isSelected=locked;shiftKey?.invalidate()
+  shiftKey?.setTextColor(if(shift)0xff2581fc.toInt() else if(dark)-1 else 0xff26282c.toInt())
+  // Phím BlackBerry luôn in chữ hoa.
+  letters.forEach{it.text=if(shift || skin.kind==Skin.BERRY)it.tag.toString().uppercase() else it.tag.toString()}}
+ private fun action(k:String){
+  when(k){
+   "⇧"->{val t=android.os.SystemClock.uptimeMillis();locked=!locked && t-lastShift<350;shift=locked || !shift;lastShift=t;updateCase()}
+   "⋯"->{more=!more;toolbar()}
+   "✓"->proof()
+   "⌫"->back()
+   "↵"->{calm();end();if(!sendDefaultEditorAction(true)){
+    sendKeyChar('\n')
+    if(!direct && enabled("caps") && (currentInputEditorInfo?.inputType?:0) and TYPE_TEXT_FLAG_CAP_SENTENCES!=0){shift=true;updateCase()}
+   }}
+   "123","ABC","!#1"->if(emoji)root.turn(false) else{end();symbols=!symbols;symbolPage=0;drawBoard()}
+   "1/2","2/2"->{symbolPage=1-symbolPage;drawBoard()}
+   "☺"->root.turn(!emoji)
+   "⚙"->{end();startActivity(Intent(this,Settings::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+   "⌨"->openPicker()
+   "mic"->speak()
+   "edit"->open("edit")
+   "snip"->open("snip")
+   "float"->float(!floating)
+   "flag"->{end();startActivity(Intent(this,Settings::class.java).putExtra("page","report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
+   "▣"->{if(!secureField){end();panelOpen=true;drawBoard()}}
+   "◀","▶"->{end();sendDownUpKeyEvents(if(k=="◀")21 else 22)}
+   "Space"->type(" ")
+   else->type(if(k.length==1 && shift)k.uppercase() else k)
+  }
+ }
+ private fun open(name:String){
+  if(secureField && name!="edit")return
+  end();manualTools=false;panel=name;drawBoard();showClips()
+ }
+ /** Câu vừa nói xong. Rỗng nghĩa là không nghe được gì, chữ tạm nếu có thì giữ lại. */
+ private fun spoken(said:String){
+  val conn=ic?:return
+  if(said.isBlank()){conn.finishComposingText();return}
+  val text=Spoken.clean(said,shift)
+  val before=conn.getTextBeforeCursor(1,0)?.toString().orEmpty()
+  conn.commitText(text+if(text.endsWith("\n"))"" else " ",1)
+  shift=enabled("caps") && text.trimEnd(' ').lastOrNull() in listOf('.','?','!','\n') && before.isNotEmpty()
+  resetWords()
+ }
+ private fun press(code:Int,meta:Int=0){
+  val now=android.os.SystemClock.uptimeMillis()
+  for(a in 0..1)ic?.sendKeyEvent(KeyEvent(now,now,a,code,0,meta,KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE))
+ }
+ private fun shiftHeld(on:Boolean){
+  val now=android.os.SystemClock.uptimeMillis()
+  ic?.sendKeyEvent(KeyEvent(now,now,if(on)KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SHIFT_LEFT,0,if(on)KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE))
+ }
+ private fun move(k:String,meta:Int)=press(when(k){
+  "left"->KeyEvent.KEYCODE_DPAD_LEFT;"right"->KeyEvent.KEYCODE_DPAD_RIGHT;"up"->KeyEvent.KEYCODE_DPAD_UP
+  "down"->KeyEvent.KEYCODE_DPAD_DOWN;"home"->KeyEvent.KEYCODE_MOVE_HOME;else->KeyEvent.KEYCODE_MOVE_END},meta)
+ private fun editing(k:String,marking:Boolean){
+  // Ô nhập chỉ bôi đen khi thấy phím Shift được giữ thật, cờ đi kèm phím mũi tên là chưa đủ.
+  if(marking && k in listOf("left","right","up","down","home","end")){shiftHeld(true);move(k,KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON);shiftHeld(false);root.let{buzz(it,Haptics.Event.KEY)};return}
+  val ctrl=KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+  root.let{buzz(it,Haptics.Event.KEY)}
+  when(k){
+   "left","right","up","down","home","end"->move(k,0)
+   "undo"->press(KeyEvent.KEYCODE_Z,ctrl);"redo"->press(KeyEvent.KEYCODE_Z,ctrl or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+   "cut"->ic?.performContextMenuAction(android.R.id.cut);"copy"->ic?.performContextMenuAction(android.R.id.copy)
+   "paste"->ic?.performContextMenuAction(android.R.id.paste);"all"->ic?.performContextMenuAction(android.R.id.selectAll)
+   "del"->press(KeyEvent.KEYCODE_DEL);"enter"->press(KeyEvent.KEYCODE_ENTER)
+   "proof"->{panelOpen=false;drawBoard();proof()}
+   "close"->{panelOpen=false;drawBoard();showClips()}
+  }
+ }
+ private fun speak(){
+  if(secureField)return
+  end()
+  when{
+   !VoicePanel.available(this)->Toast.makeText(this,"Máy không có bộ nhận giọng nói",Toast.LENGTH_SHORT).show()
+   !VoicePanel.allowed(this)->startActivity(Intent(this,AskMic::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+   else->open("voice")
+  }
+ }
+ private fun row(h:Int):LinearLayout{
+  val l=LinearLayout(this).apply{gravity=Gravity.CENTER}
+  root.addView(l,LinearLayout.LayoutParams(-1,dp(h)));return l
+ }
+ /** Việc của phím Enter mà ứng dụng yêu cầu. Ô nhiều dòng cấm thực hiện thì Enter chỉ xuống dòng. */
+ private fun enterAction()=(currentInputEditorInfo?.imeOptions?:0).let{if(it and EditorInfo.IME_FLAG_NO_ENTER_ACTION!=0)0 else it and EditorInfo.IME_MASK_ACTION}
+ private fun key(l:LinearLayout,k:String,w:Float=1f,tool:Boolean=false,choose:(()->Unit)?=null){
+  val alpha=k.length==1 && k[0] in 'a'..'z'
+  val special=k in listOf("⇧","⌫","↵","!#1","ABC","1/2","2/2")
+  val icon=when{
+   choose!=null->""
+   tool && (k in listOf("✓","▣","⚙","⋯") || k.length>2)->k
+   k=="↵" && enterAction() in listOf(3,4)->""
+   k in listOf("⇧","⌫","↵")->k
+   else->""
+  }
+  val v=KeyFace(this,icon,dark).apply{
+   label=when(k){"⋯"->"Công cụ khác";"mic"->"Nói để gõ";"edit"->"Chỉnh văn bản";"snip"->"Mẫu câu";"float"->"Bàn phím nổi";"flag"->"Báo lỗi gõ";"✓"->"Kiểm tra chính tả";"▣"->"Bộ nhớ tạm";"Space"->"Dấu cách";"⌨"->"Chọn bàn phím";"⚙"->"Cài đặt";"⌫"->"Xóa";"⇧"->"Shift";"↵"->"Enter";"!#1"->"Bàn phím ký hiệu";"ABC"->"Bàn phím chữ";"1/2"->"Trang ký hiệu một";"2/2"->"Trang ký hiệu hai";else->k}
+   tag=k;gravity=Gravity.CENTER;isSingleLine=true
+   text=when(k){"Space"->"";"↵"->when(enterAction()){3->"⌕";4->"➤";else->k};else->k}
+   includeFontPadding=false;press=this@Board.press;plain=skin.kind==Skin.SAMSUNG && skin.photo==null
+   setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,when{
+    choose!=null->16f
+    k in listOf("ABC","!#1","1/2","2/2")->16.5f;tool->21f;k.first().isDigit()->18.5f
+    k==","->29f;k=="."->18f;else->21f})
+   typeface=Typeface.create(if(skin.kind==Skin.BERRY)"sans-serif-medium" else "sans-serif",Typeface.NORMAL)
+   setTextColor(skin.ink);skin.glow(this)
+   if(choose!=null)ellipsize=android.text.TextUtils.TruncateAt.END
+   if(!tool){
+    // Ô mật khẩu: viền xanh mờ để biết đang ở chế độ kín, không học và không gợi ý.
+    background=skin.Key(this,special,secureField,px(if(split)12 else 8).toFloat()*skin.gapX,px(17).toFloat()*skin.gapY,px(16).toFloat())
+    if(alpha && skin.kind==Skin.BERRY)legend=Skin.alt[k[0]].orEmpty()
+    setPadding(0,if(legend.isEmpty())0 else dp(9),0,0)
+    // Không có hàng số thì giữ phím q tới p để gõ số. BlackBerry đã in sẵn ký hiệu riêng.
+    if(alpha && bare && legend.isEmpty()){legend=InputPolicy.digit(k[0]);aside=true;if(legend.isNotEmpty())label="$k, giữ để gõ số $legend"}
+   }
+  }
+  if(k=="⇧")shiftKey=v
+  if(alpha && choose==null)letters.add(v)
+  if(k=="Space" && choose==null)spaces.add(v)
+  var moved=false
+  var startX=0f
+  val flick=Flick(resources.displayMetrics.density)
+  var steps=0
+  var startTime=0L
+  /** Câu hỏi đang có lúc chạm. Gợi ý của nó tới sau khi chạm vẫn dùng được, của câu khác thì không. */
+  var asked:Ask?=null
+  fun offered()=if(asked!=null && ask===asked && fresh)v.prediction else ""
+  var target=k
+  val modeKey=k=="ABC" || k=="!#1"
+  var swiping=false
+  var repeating=false
+  var holds=false
+  val openTools=Runnable{
+   if(v.isPressed && v.isAttachedToWindow && !moved){
+    moved=true;waiting=null
+    when{
+     modeKey->speak()
+     k=="Space"->{end();languages=true;manualTools=true;toolbar();showClips()}
+     else->toggleTools()
+    }
+   }
+  }
+  if(modeKey && !secureField)v.label="$k, giữ để nhập giọng nói"
+  if(k=="Space" && !secureField && languageAllowed)v.label="Dấu cách, giữ để chọn kiểu gõ"
+  if(k=="," && !tool && enabled("tools")){
+   v.label="Dấu phẩy, giữ để mở tiện ích"
+   v.setOnLongClickListener{toggleTools();true}
+  }
+  // Giao diện BlackBerry: giữ phím chữ để gõ ký hiệu in ở góc phím.
+  val holdAlt=Runnable{
+   if(v.isPressed && v.isAttachedToWindow && !moved){moved=true;waiting=null;buzz(v,Haptics.Event.KEY);type(v.legend)}
+  }
+  var anchor=0f
+  val repeat=object:Runnable{override fun run(){if(v.isPressed && v.isAttachedToWindow){repeating=true;moved=true;back();v.postDelayed(this,65)}}}
+  val letter=alpha && choose==null
+  var tap:FloatArray?=null
+  val commit={if(!moved){moved=true;v.removeCallbacks(openTools);v.removeCallbacks(holdAlt);v.performClick()}}
+  v.setOnClickListener{if(choose!=null)choose() else{struck=tap;tap=null;action(target);struck=null}}
+  v.setOnTouchListener{_,event->
+   when(event.actionMasked){
+    MotionEvent.ACTION_DOWN->{
+     waiting?.invoke();waiting=null
+     // Tọa độ trên màn hình: tọa độ trong phím bị xê dịch khi phím đang nhún.
+     anchor=event.rawX;startX=event.rawX;startTime=event.eventTime;asked=if(choose==null && !tool)ask else null;steps=0
+     flick.start(event.rawX,event.rawY,event.eventTime)
+     target=if(letter)aimed(v,event.x,event.y) else k
+     tap=if(letter && !direct && !secureField && !options.vni)fits(v,event.x,event.y) else null
+     swiping=false;repeating=false;moved=false;v.isPressed=true;v.touchFeedback(true,motion)
+     if(motion && !tool)fx?.play(if(secureField && press==PressLayer.BUBBLE)PressLayer.GLOW else press,v,event.x,event.y,if(k.length==1 && k !in "⌫⇧↵")v.text.toString() else "",true)
+     if(choose==null && !tool && (k=="Space" || k.length==1 && k !in "⇧↵"))waiting=commit
+     holds=!tool && (k=="," && enabled("tools") || !secureField && (modeKey || k=="Space" && !emoji && !numeric && languageAllowed))
+     if(holds)v.postDelayed(openTools,420)
+     if(v.legend.isNotEmpty())v.postDelayed(holdAlt,400)
+     buzz(v,Haptics.Event.KEY)
+     if(k=="⌫")v.postDelayed(repeat,390)
+    }
+    MotionEvent.ACTION_MOVE->{
+     val before=flick.held
+     val crossed=flick.move(event.rawX,event.rawY,event.eventTime)
+     val side=kotlin.math.abs(flick.dx)
+     if(kotlin.math.abs(flick.rise)>dp(10) || side>dp(10)){v.removeCallbacks(holdAlt);v.removeCallbacks(openTools);holds=false}
+     if(offered().isNotEmpty() && !moved && !secureField && !direct){
+      if(crossed!=0)buzz(v,if(crossed>0)Haptics.Event.ARM else Haptics.Event.DISARM)
+      // Mới nhích lên đã dựng hình của từ, chạm gõ bình thường thì không tốn gì.
+      if(flick.rise>dp(2))hints?.touch(v)
+      if(flick.held && !before)fx?.release(v,true)
+      hints?.drag(v,flick)
+     }
+     if(k=="Space" || k=="⌫"){
+     val dx=event.rawX-anchor
+     if(k=="Space" && !languages && !emoji && !(flick.held && offered().isNotEmpty()) && kotlin.math.abs(dx)>dp(15)){waiting=null;action(if(dx>0)"▶" else "◀");moved=true;anchor=event.rawX}
+     if(k=="⌫" && dx<= -dp(36) && !direct && !secureField && !repeating){
+      v.removeCallbacks(repeat)
+      swiping=true;moved=true
+     }
+     if(swiping){
+      val now=eraseCount(startX-event.rawX)
+      if(now!=steps){
+       steps=now;buzz(v,Haptics.Event.STEP)
+       if(motion)fx?.tell(v,if(now>0)"Xóa $now từ" else "Thả để hủy")
+      }
+     }
+    }
+    }
+    MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_UP->{
+     // Máy bận thì lệnh giữ phím tới trễ hơn lúc nhấc tay: vẫn tính là giữ, không gõ ra ký tự.
+     if(holds && event.actionMasked==MotionEvent.ACTION_UP && event.eventTime-startTime>=420)openTools.run()
+     v.removeCallbacks(repeat);v.isPressed=false;v.touchFeedback(false,motion)
+     fx?.release(v);if(k=="⌫")fx?.tell(v,"")
+     val done=event.actionMasked==MotionEvent.ACTION_UP
+     v.removeCallbacks(openTools);v.removeCallbacks(holdAlt)
+     if(!moved)waiting=null
+     flick.move(event.rawX,event.rawY,event.eventTime)
+     val offered=offered()
+     val chosen=done && !moved && offered.isNotEmpty() && flick.picks() && !direct && !secureField
+     hints?.release(v,chosen)
+     if(done && k=="⌫" && !direct && !secureField && !repeating && startX-event.rawX>=dp(36)){swiping=true;moved=true}
+     if(done && swiping){
+      val count=eraseCount(startX-event.rawX)
+      if(count>0)eraseWords(count)
+     }
+     if(done && !moved){
+      if(chosen){pick(offered);askCursor()} else v.performClick()
+     }}
+   };true
+  }
+  l.addView(v,LinearLayout.LayoutParams(0,-1,w))
+ }
+ private fun eraseCount(way:Float)=(way/dp(36)).toInt().coerceIn(0,8)
+ private val point=FloatArray(2)
+ /** Đổi tọa độ trong phím (kể cả lúc phím đang thu nhỏ) sang tọa độ bàn phím. */
+ private fun spot(v:View,x:Float,y:Float):FloatArray{
+  point[0]=x;point[1]=y
+  v.matrix.mapPoints(point)
+  val row=v.parent as? View
+  point[0]+=v.left+(row?.left?:0);point[1]+=v.top+(row?.top?:0)
+  return point
+ }
+ /** Chạm sát mép giữa hai phím thì chọn phím hợp với phần đã gõ. Chạm giữa phím luôn giữ nguyên. */
+ private val adapt by lazy{getSharedPreferences("adapt",0)}
+ /** Độ lệch chạm của màn hình đang dùng, giữ trong bộ nhớ và chỉ ghi khi ẩn bàn phím. */
+ private class Bias(var samples:Int,var x:Float,var y:Float)
+ private val zones=mutableMapOf<String,Bias>()
+ private fun saveTouch(){
+  if(zones.isEmpty())return
+  val edit=adapt.edit()
+  for((zone,b) in zones)edit.putInt(zone,b.samples).putFloat(zone+"X",b.x).putFloat(zone+"Y",b.y)
+  zones.clear()
+  edit.apply()
+ }
+ private fun bias(x:Float,own:String):Bias?{
+  if(!personal || quiet || secureField)return null
+  val now=InputPolicy.touchZone(wide,split,x>=root.width/2f,own)
+  return zones.getOrPut(now){Bias(adapt.getInt(now,0),adapt.getFloat(now+"X",0f),adapt.getFloat(now+"Y",0f))}
+ }
+ /** Điểm chạm đã trừ độ lệch quen tay. */
+ private fun steady(v:View,b:Bias?,s:FloatArray)=if(b==null)KPoint(s[0],s[1]) else
+  KPoint(s[0]-InputPolicy.offset(b.x,b.samples)*v.width,s[1]-InputPolicy.offset(b.y,b.samples)*v.height)
+ /** Chỗ chạm này hợp với từng chữ cái tới đâu. */
+ private fun fits(v:KeyFace,x:Float,y:Float):FloatArray?{
+  if(v.width==0 || v.height==0)return null
+  val s=spot(v,x,y)
+  val at=steady(v,bias(s[0],v.tag.toString()),s)
+  val spread=minOf(Touches.SPREAD*resources.displayMetrics.density,v.width*.253f)
+  val out=FloatArray(26){-1e4f}
+  for(l in letters){
+   val i=l.tag.toString()[0]-'a';val row=l.parent as? View
+   if(i !in 0..25 || l.width==0 || row==null)continue
+   out[i]=maxOf(out[i],Touches.fit(at.x-row.left-l.left-l.width/2f,at.y-row.top-l.top-l.height/2f,spread))
+  }
+  return out
+ }
+ private fun aimed(v:KeyFace,x:Float,y:Float):String{
+  val own=v.tag.toString()
+  if(direct || !enabled("aim"))return own
+  if(v.width==0 || v.height==0)return own
+  // VNI gõ dấu bằng số nên đoán trên các chữ không dấu đã gõ.
+  val prior=(if(options.vni)speller?.plain?.forRaw(raw.filter{!it.isDigit()}) else aim?.forRaw(raw))?:return own
+  val near=letters.filter{it.width>0}
+  val dx=px(if(split)12 else 8)*skin.gapX;val dy=px(17)*skin.gapY
+  val boxes=near.map{val row=it.parent as View
+   KRect(row.left+it.left+dx,row.top+it.top+dy,row.left+it.right-dx,row.top+it.bottom-dy)}
+  val s=spot(v,x,y)
+  val keys=CharArray(near.size){near[it].tag.toString()[0]}
+  val b=bias(s[0],own)
+  val adjusted=steady(v,b,s)
+  val chosen=keys[TouchTarget.choose(adjusted,boxes,keys,near.indexOf(v),prior)].toString()
+  if(b!=null && chosen==own && v.width>0 && v.height>0){
+   val u=x/v.width-.5f;val t=y/v.height-.5f
+   if(kotlin.math.abs(u)<.43f && kotlin.math.abs(t)<.43f){
+    b.x=InputPolicy.update(b.x,b.samples,u);b.y=InputPolicy.update(b.y,b.samples,t)
+    b.samples=minOf(1000,b.samples+1)
+   }
+  }
+  return chosen
+ }
+ /** Câu hỏi mới nhất, và gợi ý đang hiện trên phím. Khác nhau nghĩa là luồng nền còn đang tính. */
+ private var ask:Ask?=null
+ private var tips:Tips?=null
+ private val fresh get()=ask!=null && tips?.ask===ask
+ private val brain by lazy{Suggest(lex,english,Personal)}
+ private val thinker=java.util.concurrent.Executors.newSingleThreadExecutor{r->Thread({android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE);r.run()},"Suggest").apply{isDaemon=true}}
+ private val back=android.os.Handler.createAsync(android.os.Looper.getMainLooper())
+ /** Việc luồng nền chưa nhận. Gõ nhanh hơn máy tính kịp thì chỉ câu mới nhất được tính. */
+ private val queued=java.util.concurrent.atomic.AtomicReference<Ask?>()
+ private fun question(m:WordModel?,predict:Boolean=true)=Ask(raw,shown,previous,before,context(),options,literal,englishWord,predict,next,personal,kind,
+  enabled("enTips"),enabled("phrase") && !address,place>0,idx("level")==2,shown.lowercase() in rejected,m,if(literal)Touches.NONE else touches,speller)
+ private fun suggest(){
+  val predict=!direct && !secureField && !emoji && !symbols && enabled("spell")
+  val now=question(model,predict)
+  if(now==ask){if(fresh)tips?.let(::lay);return}
+  ask=now
+  if(now.empty){queued.set(null);lay(Tips(now));return}
+  if(place>0 || inlineViews.isNotEmpty())showClips()
+  if(queued.getAndSet(now)==null)thinker.execute{
+   // Việc mới tới trong lúc đang tính thì tính tiếp, chỉ giữ câu mới nhất.
+   while(true){
+    val a=queued.getAndSet(null) ?: break
+    val got=runCatching{brain.run(a)}.onFailure{android.util.Log.w("Zenboard","Không thể tính gợi ý",it)}.getOrNull()?:continue
+    // Người dùng đã gõ tiếp thì bỏ, kết quả mới đang tới.
+    back.post{if(ask===a)lay(got)}
+   }
+  }
+ }
+ /** Đặt gợi ý lên phím và lên thanh. */
+ private fun lay(t:Tips){
+  tips=t
+  val spare=letters.filter{it.tag.toString().first() in t.tips}
+  for(v in letters){
+   val k=v.tag.toString().first()
+   val word=t.tips[k].orEmpty();val phrase=t.longer[k].orEmpty()
+   // Trên phím chỉ nối thành cụm khi còn chỗ.
+   v.prediction=if(place==1)"" else if(phrase!=word && hints?.fits(v,phrase,spare)==true)phrase else word
+  }
+  for(v in spaces)v.prediction=if(place==1)"" else t.correction.orEmpty()
+  words=t.words.map{(w,main)->Clip(w,w,Clip.Kind.WORD,if(main)1L else 0L)}
+  // Gọi sau mỗi phím nên chỉ vẽ lại thanh khi nó phụ thuộc vào chữ đang gõ.
+  if(place>0 || inlineViews.isNotEmpty())showClips()
+  hints?.show((spaces+letters.sortedBy{v->t.tips.keys.indexOf(v.tag.toString().first())}).filter{it.prediction.isNotEmpty()}.map{it to it.prediction})
+ }
+ /** Mặt cười vừa gõ, ví dụ :)), và các emoji đang bày trên thanh công cụ. Đã thay bằng emoji thì [typedFace] rỗng. */
+ private var typedFace=""
+ private var lastFace=""
+ private var faces=emptyList<String>()
+ private fun smile(key:String){
+  // Mặt cười có chữ như :v chỉ một hai chữ cái, từ dài hơn thì khỏi đọc ô nhập.
+  if(!Faces.ends(key) || raw.length>2 || !languageAllowed || secureField || address || numeric || emoji || !enabled("faces"))return
+  val (face,icons)=Faces.find(ic?.getTextBeforeCursor(12,0)?.toString()?:return)?:return
+  val able=icons.filter{EmojiData.glyphCheck?.invoke(it)!=false}
+  if(able.isEmpty())return
+  typedFace=face;lastFace="";faces=able;toolbar();showClips()
+ }
+ private fun calm(){if(faces.isNotEmpty()){faces=emptyList();typedFace="";toolbar();showClips()}}
+ /** Lần chọn đầu thay mặt cười đã gõ, các lần sau thêm tiếp. */
+ private fun face(icon:String){
+  end()
+  val conn=ic?:return
+  if(typedFace.isEmpty() || !replaceTail(conn,typedFace,icon))conn.commitText(icon,1)
+  typedFace="";lastFace=icon;resetWords();lastSpace=0
+ }
+ /** Con trỏ vừa đổi chỗ khi emoji đang bày: xóa bớt còn mặt cười khác thì bày lại, rời khỏi đó thì cất. */
+ private fun follow(){
+  if(faces.isEmpty())return
+  val text=ic?.getTextBeforeCursor(12,0)?.toString().orEmpty()
+  if(text.endsWith(typedFace.ifEmpty{lastFace}) && (typedFace.isEmpty() || Faces.find(text)?.first==typedFace))return
+  calm();text.takeLast(1).let(::smile)
+ }
+ private fun toolbar(){
+  if(!::bar.isInitialized || panelOpen)return
+  suggest()
+  bar.removeAllViews()
+  val inline=!manualTools && raw.isEmpty() && inlineViews.isNotEmpty() && enabled("inline")
+  val smiling=!manualTools && !emoji && faces.isNotEmpty()
+  bar.visibility=if(manualTools || inline || smiling)View.VISIBLE else View.GONE
+  if(!manualTools && !inline && !smiling)return
+  if(smiling){
+   for(f in faces){key(bar,f,tool=true,choose={face(f)});(bar.getChildAt(bar.childCount-1) as TextView).setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,24f)}
+   if(enabled("tools"))key(bar,"⋯",.7f,true,choose={calm();toggleTools()})
+   key(bar,"×",.7f,true,choose={calm()})
+   return
+  }
+  if(languages && manualTools){
+   listOf("Telex","VNI","English").forEachIndexed{i,name->
+    key(bar,name,tool=true,choose={
+     p.edit().putInt("input",i).apply()
+     latin=i==2;direct=latin;options=options.copy(vni=i==1)
+     resetWords();next=false;drawBoard()
+    })
+   }
+   key(bar,"×",.6f,true,choose={toggleTools()})
+   return
+  }
+  if(inline){
+   val strip=LinearLayout(this)
+   inlineViews.forEach{view->(view.parent as? ViewGroup)?.removeView(view);strip.addView(view)}
+   bar.addView(HorizontalScrollView(this).apply{addView(strip)},LinearLayout.LayoutParams(0,-1,5f))
+   key(bar,"×",tool=true,choose={inlineEpoch++;inlineViews.clear();toolbar();showClips()})
+   return
+  }
+   val pinned=InputPolicy.pinned(p.getString("pinnedTools",null))
+   val picker=InputPolicy.picker(idx("pickerMode"),systemPicker)
+   val allowed=InputPolicy.labels.keys.filter{(!direct || it!="✓") && (picker || it!="⌨")}
+   val tools=when{
+    secureField->if(picker)listOf("◀","⌨","▶") else listOf("◀","▶")
+    more->allowed.filterNot{it in pinned}+"⋯"
+    else->pinned.filter{it in allowed}+"⋯"
+   }
+   for(k in tools)key(bar,k,if(k=="⋯").545f else 1f,true)
+   key(bar,"×",.6f,true,choose={toggleTools()})
+ }
+ /** Trang tiện ích trồi nhẹ lên thay vì hiện bụp ra. */
+ private fun enter(page:View){
+  if(!motion)return
+  page.alpha=0f;page.translationY=dp(14).toFloat()
+  page.animate().alpha(1f).translationY(0f).setDuration(170).setInterpolator(android.view.animation.DecelerateInterpolator(1.8f)).start()
+ }
+ private fun drawBoard(){
+  languages=false;waiting=null
+  motion=enabled("motion");press=idx("press");place=idx("hintPlace")
+  bar.visibility=View.GONE;bar.removeAllViews()
+  root.drop();root.motion=motion
+  hints?.clear(motion)
+  numberRow=null
+  root.removeAllViews();letters.clear();spaces.clear();manualTools=false;more=false;shiftKey=null
+  val cfg=resources.configuration
+  floating=!numeric && enabled("float",false)
+  wide=cfg.screenWidthDp>=600 && !floating
+  val side=if(floating)1 else idx(if(wide)"layoutOpen" else "layoutClosed")
+  split=!numeric && wide && side==Fold.SPLIT
+  val snug=!wide && side==Fold.SNUG
+  skin=Skin.of(this)
+  dark=skin.dark;hints?.dark=dark;fx?.dark=dark;fx?.clear()
+  bars(dark)
+  root.ground=skin.ground;root.paper=skin.paper
+  if(skin.paper!=null)root.background=skin.paper else root.setBackgroundColor(root.ground)
+  val lean=InputPolicy.lean(wide,floating,side,idx("oneHand"))
+  val inset=dp(cfg.screenWidthDp*kotlin.math.abs(lean)/100)
+  root.setPadding(if(lean>0)inset else 0,0,if(lean<0)inset else 0,0)
+  dock();safeBottom();frame()
+  if(floating)root.addView(Grip(this,dark,::drag){float(false)},LinearLayout.LayoutParams(-1,dp(30)))
+  clipBar?.style(dark,skin.shelf,motion,root.paddingLeft,root.paddingRight)
+  mainExecutor.execute{showClips()}
+  if(panelOpen && !secureField){
+   val tall=dp(minOf(290,cfg.screenHeightDp/2))
+   val back={panelOpen=false;drawBoard();showClips()}
+   val sheet=when(panel){
+    "edit"->EditPanel(this,dark,::editing)
+    "snip"->SnipPanel(this,dark,back){s->ic?.commitText(s,1);resetWords();back()}
+    "voice"->VoicePanel(this,dark,motion,{ic?.setComposingText(it,1)},::spoken,{ic?.commitText(" ",1)},{ic?.deleteSurroundingTextInCodePoints(1,0)},back)
+    else->null
+   }
+   if(sheet!=null){root.addView(sheet,LinearLayout.LayoutParams(-1,tall));enter(sheet);return}
+   val panel=ClipPanel(this,{panelOpen=false;drawBoard()},::pasteEntry,{
+    if(ic?.performContextMenuAction(android.R.id.paste)==true){panelOpen=false;drawBoard()}
+   },dark)
+   root.addView(panel,LinearLayout.LayoutParams(-1,dp(minOf(320,cfg.screenHeightDp/2))));enter(panel)
+   return
+  }
+  bar.setPadding(root.paddingLeft,0,root.paddingRight,0)
+  bar.setBackgroundColor(skin.strip)
+  val base=if(wide)153 else 149
+  val height=minOf(px(base)-(if(snug)dp(3) else 0)+dp(listOf(0,-7,7)[idx(if(wide)"wide" else "small")]),dp(maxOf(34,cfg.screenHeightDp/10)))
+  root.addView(Space(this),LinearLayout.LayoutParams(-1,px(if(wide)7 else 4)))
+  bare=!numeric && InputPolicy.noDigits(enabled("hideDigits",false),options.vni)
+  // Trên phím chữ phải vuốt dài hơn, để chạm trượt tay không mở nhầm emoji.
+  root.reach=if(bare && !symbols && !emoji)30 else 18
+  // Trang ký hiệu vẫn có hàng số. Các hàng thấp bớt để bàn phím không cao lên so với trang chữ.
+  val tall=if(bare && symbols)maxOf(height*4/5,minOf(height,dp(36))) else height
+  fun line(pattern:String,h:Int=tall){
+   val l=LinearLayout(this)
+   if(skin.kind==Skin.BERRY)l.background=Skin.Fret(resources.displayMetrics.density)
+   root.addView(l,LinearLayout.LayoutParams(-1,h))
+   val outside=if(split)101f else 15f
+   val unit=if(split)127.4f else 105f
+   fun gap(weight:Float){l.addView(Space(this),LinearLayout.LayoutParams(0,1,weight))}
+   gap(outside)
+   for(token in pattern.split(" ")){
+    when(token){
+     "|"->if(split)gap((if(pattern.contains("Space"))382f else 490f)*listOf(1f,.55f,1.45f)[idx("gap")])
+     "/"->gap(unit/2)
+     "~"->gap(unit*.15f)
+     else->key(l,token.substringBefore(":=").removeSuffix("key"),token.substringAfter(":=","1").toFloat()*unit)
+    }
+   }
+   gap(outside)
+  }
+  if(numeric){line("1 2 3 ⌫");line("4 5 6 -");line("7 8 9 .");line("+ 0 , ↵");toolbar();return}
+  if(emoji){
+   root.addView(EmojiPanel(this,dark){v,s->buzz(v,Haptics.Event.KEY);type(s)},LinearLayout.LayoutParams(-1,if(bare)height*3 else height*4-px(20)))
+   line(if(split)"ABC , Space:=3.5 | Space:=2 . ⌫ ↵:=1.5" else "ABC:=1.5 , Space:=3.7 . ⌫:=1.3 ↵:=1.5")
+   toolbar();return
+  }
+  val first=root.childCount
+  if(!bare)line("1 2 3 4 5 | 6 7 8 9 0",height-px(20)) else if(symbols)line("1 2 3 4 5 | 6 7 8 9 0")
+  when{
+   symbols && symbolPage==0->{line("+ × ÷ = /key | _ < > [ ]");line("! @ # $ % | ^ & * ( )");line("1/2:=1.5 - ' \" : | ; , ? ⌫:=1.5")}
+   symbols->{line("` ~key \\ |key { | } € £ ¥ ₫");line("° • ○ ● □ | ■ ♡ ☆ § ©");line("2/2:=1.5 – — … « | » ¡ ¿ ⌫:=1.5")}
+   else->{
+    line("q w e r t | y u i o p")
+    line("/ a s d f g | h j k l /")
+    line(when{
+     split && enabled("doubleB",false)->"⇧:=1.5 z x c v b | b n m ⌫:=1.5"
+     split->"⇧:=1.5 z x c v | b n m ⌫:=1.5"
+     else->"⇧:=1.35 ~ z x c v b n m ~ ⌫:=1.35"
+    })
+   }
+  }
+  numberRow=root.getChildAt(first)
+  val mode=if(symbols)"ABC" else "!#1"
+  line(if(split)"$mode , Space:=3.5 | Space:=3 . ↵:=1.5" else "$mode:=1.5 , Space:=5 . ↵:=1.5")
+  updateCase()
+  toolbar()
+ }
+}

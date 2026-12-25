@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' version '9.1.0' }
+android {
+ namespace 'vn.labansung'
+ compileSdk 36
+ defaultConfig {
+    def preview = project.hasProperty('previewIme')
+    if (project.hasProperty('sideTest')) applicationIdSuffix '.trial'
+    else if (preview) applicationIdSuffix '.preview'
+    manifestPlaceholders = [imeName: project.hasProperty('sideTest') ? 'Zenboard Test' : 'Zenboard']
+ }
+ defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 25; versionName '0.7.4' }
+ // The existing preview channel must retain its signing identity.
+ signingConfigs {
+    if (System.getenv('ZEN_STORE')) {
+       production {
+          storeFile file(System.getenv('ZEN_STORE'))
+          storePassword System.getenv('ZEN_STORE_PASSWORD')
+          keyAlias System.getenv('ZEN_ALIAS')
+          keyPassword System.getenv('ZEN_KEY_PASSWORD')
+       }
+    }
+ }
+ buildTypes {
+    release {
+       if (project.hasProperty('previewIme') && project.hasProperty('legacyPreviewSigning')) signingConfig signingConfigs.debug
+       else if (System.getenv('ZEN_STORE')) signingConfig signingConfigs.production
+       minifyEnabled false
+    }
+ }
+}
+dependencies { implementation 'androidx.autofill:autofill:1.1.0' }
+
+tasks.register('testViet', JavaExec) {
+    dependsOn 'compileDebugKotlin'
+    classpath = files(layout.buildDirectory.dir('intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes')) +
+        configurations.debugCompileClasspath.filter { it.name.startsWith('kotlin-stdlib-') }
+    jvmArgs '-Dfile.encoding=UTF-8'
+    mainClass = 'TestViet.java'
+}
+
+tasks.register('benchViet', JavaExec) {
+    dependsOn 'compileDebugKotlin'
+    classpath = files(layout.buildDirectory.dir('intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes')) +
+        configurations.debugCompileClasspath.filter { it.name.startsWith('kotlin-stdlib-') }
+    jvmArgs '-Dfile.encoding=UTF-8'
+    mainClass = 'TestViet.java'
+    args 'bench'
+}
