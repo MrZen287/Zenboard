@@ -68,3 +68,7 @@ Bản thử nghiệm cài song song dùng `testViet assembleDebug -PsideTest` (g
 ## GitHub Actions
 
 Mỗi lần đẩy lên main hoặc chạy tay, Actions chạy `testViet`, `benchViet`, build bản thử và lưu APK thử làm artifact. Khi đẩy tag `v*`, Actions ký bản chính thức bằng khóa trong Secrets của kho rồi đưa vào mục Releases.
+
+## Giấy phép
+
+Mã do tác giả Zenboard viết theo giấy phép MIT, xem [LICENSE](LICENSE). Phần lấy từ VietTelex, dữ liệu từ vựng và dữ liệu emoji không thuộc giấy phép này mà có giấy phép riêng, xem [GIAY-PHEP.md](GIAY-PHEP.md).
