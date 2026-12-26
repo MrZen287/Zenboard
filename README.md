@@ -1,6 +1,12 @@
-# Zenboard 0.7.4
+# Zenboard 0.7.10
+
+Ghi phím báo lỗi mặc định tắt. Chỉ theo dõi bộ nhớ tạm khi bàn phím hiện ở ô thông thường.
 
 Bàn phím Android viết bằng Kotlin. Không thay thế gói hệ thống của Samsung.
+
+## Dynamic
+
+Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được lấy từ biểu tượng của ứng dụng đang nhập, dự phòng bằng màu hệ thống trên Android 12 trở lên. Bản xem trước dùng màu hệ thống. Chế độ sáng tối vẫn theo thiết bị. Không chụp màn hình.
 
 ## Thao tác nhanh
 
@@ -8,6 +14,13 @@ Bàn phím Android viết bằng Kotlin. Không thay thế gói hệ thống c�
 - Giữ dấu phẩy để mở tiện ích. Chỉnh thứ tự tối đa bốn nút trong trang Thanh công cụ. Rà lỗi nằm trong Chỉnh văn bản và Báo lỗi gõ nằm trong Cài đặt.
 - Vuốt lên phím có từ gợi ý để chọn: từ dính theo ngón tay, rung nhẹ và sáng lên khi đủ ngưỡng, nhấc tay thì bay tới con trỏ. Kéo xuống lại để hủy.
 - Gõ mặt cười như :)), :v, :(, <3 thì thanh công cụ hiện vài emoji. Chạm lần đầu để thay mặt cười, chạm tiếp để thêm. Gõ phím khác thì thanh tự ẩn. Tắt trong Thanh công cụ.
+- Gõ xong từ như sinh nhật, cà phê, cảm ơn thì dải từ gợi ý có thêm emoji hợp nghĩa (khi từ gợi ý hiện trên thanh). Chạm để chèn sau chữ.
+- Gõ phép tính rồi dấu bằng, như 250k x 3 =, thì hiện kết quả để chạm chèn vào. Số viết kiểu Việt Nam: chấm ngăn nghìn, phẩy thập phân.
+- Gõ không dấu từ ba từ trở lên thì hiện nút Thêm dấu cho cả câu, cũng có trong thanh công cụ. Bấm xóa ngay sau đó để trả lại.
+- Trong ô email, gõ tên thì hiện @gmail.com, @yahoo.com… Trong ô địa chỉ web, gõ tên trang thì hiện .com, .vn, .com.vn. Gõ nhầm như gmial.con thì mời gmail.com. Chạm mới chèn, bấm xóa ngay sau đó để trả lại.
+- Email và trang web bạn gõ trọn được nhớ trên máy, lần sau gõ vài chữ đầu là hiện lại. Giữ gợi ý để quên.
+- Nhập số điện thoại, địa chỉ nhà và dòng hay dùng trong Cài đặt, trang Mẫu câu. Gõ ba ký tự đầu, không cần dấu, thì hiện nguyên dòng. Ô điện thoại còn trống thì mời sẵn số.
+- Đặt chữ tắt cho số tài khoản hay đoạn dài trong trang Gõ tắt, mục Chữ tắt chỉ gợi ý. Gõ đúng chữ tắt thì nội dung hiện ra, chạm mới thay.
 - Ẩn hàng số trong Bố cục, mục Hàng số. Khi ẩn: giữ phím q đến p để gõ 1 đến 0, vuốt hàng q đến p sang trái để mở emoji, trang !#1 vẫn có hàng số. Gõ VNI thì hàng số luôn hiện.
 - Trong Bố cục, mục Một tay, có thể dồn bàn phím về bên trái hoặc bên phải khi dùng màn hẹp. Màn rộng vẫn dùng bố cục đầy đủ hoặc chia đôi như trước.
 - Trong bảng emoji, nút 🔍 mở các từ khóa tiếng Việt như cười, buồn, cảm ơn, đồng ý, cà phê, hoa, quà… Chạm từ khóa để lọc emoji, không cần gõ.
@@ -18,7 +31,7 @@ Bàn phím Android viết bằng Kotlin. Không thay thế gói hệ thống c�
 
 Lần đầu cài đặt, sau khi chọn Zenboard làm bàn phím, trang cài đặt hiện hướng dẫn 5 bước có hình động: vuốt phím, emoji, giọng nói, bộ nhớ tạm, ẩn hiện thanh công cụ. Xem lại tại mục Hướng dẫn sử dụng. Máy cập nhật từ bản cũ không tự hiện. Mã nằm trong Guide.kt.
 
-Cài bản 0.7.4. Vuốt hàng số sang trái để mở icon, vuốt phải ở bất kỳ đâu để quay lại. Mở Zenboard, chọn Bật bàn phím, bật Zenboard, quay lại chọn bàn phím và thử trong ô nhập. Giữ dấu phẩy 420 ms để mở hoặc đóng tiện ích. Thanh dán tự trượt lên trong 60 giây sau khi sao chép, mỗi nội dung một viên: chạm để dán, giữ để xem thêm chữ, kéo ngang để xem thêm nội dung, vuốt lên để bỏ, × để xóa khỏi thanh (lịch sử không đổi). Nút ⌨ mở bộ chọn để chuyển về Samsung Keyboard. Nút ▣ dán nội dung, ✓ rà tối đa 512 ký tự trước con trỏ, giới hạn 40 từ lạ. Bấm gợi ý để sửa từng từ. Tránh dùng rà lỗi trên văn bản có định dạng vì đoạn từ vị trí sửa đến con trỏ có thể mất định dạng. Phím xóa ngay sau khi sửa tự động sẽ hoàn tác. Không lưu câu đã gõ. Khi bật “Học từ và cặp từ thường gõ” (mặc định bật), chỉ số lần dùng của từ và cặp từ được lưu, mã hóa trên thiết bị; ô mật khẩu và ô yêu cầu không cá nhân hóa không được học. Có nút xóa trong cài đặt. Bảng gõ tắt được lưu cục bộ. Lịch sử sao chép trên thiết bị mặc định tắt.
+Cài bản 0.7.10. Vuốt hàng số sang trái để mở icon, vuốt phải ở bất kỳ đâu để quay lại. Mở Zenboard, chọn Bật bàn phím, bật Zenboard, quay lại chọn bàn phím và thử trong ô nhập. Giữ dấu phẩy 420 ms để mở hoặc đóng tiện ích. Thanh dán tự trượt lên trong 60 giây sau khi sao chép, mỗi nội dung một viên: chạm để dán, giữ để xem thêm chữ, kéo ngang để xem thêm nội dung, vuốt lên để bỏ, × để xóa khỏi thanh (lịch sử không đổi). Nút ⌨ mở bộ chọn để chuyển về Samsung Keyboard. Nút ▣ dán nội dung, Chỉnh văn bản → Rà lỗi kiểm tra tối đa 512 ký tự trước con trỏ, giới hạn 40 từ lạ. Bấm gợi ý để sửa từng từ. Tránh dùng rà lỗi trên văn bản có định dạng vì đoạn từ vị trí sửa đến con trỏ có thể mất định dạng. Phím xóa ngay sau khi sửa tự động sẽ hoàn tác. Không lưu câu đã gõ. Khi bật “Học từ và cặp từ thường gõ” (mặc định bật), chỉ số lần dùng của từ và cặp từ được lưu, mã hóa trên thiết bị; ô mật khẩu và ô yêu cầu không cá nhân hóa không được học. Có nút xóa trong cài đặt. Email, trang web và số điện thoại đã học, cùng mẫu câu và thông tin hay dùng, cũng được mã hóa trên thiết bị. Số điện thoại chỉ được học trong ô điện thoại, từ lần gõ thứ hai. Bảng gõ tắt được lưu cục bộ. Lịch sử sao chép trên thiết bị mặc định tắt.
 
 ## Kiểu gõ và sửa lỗi
 
@@ -30,15 +43,15 @@ Chế độ tự động dùng chiều rộng từ 600 dp để chia đôi. Ch�
 
 ## Giao diện
 
-Ba bộ: Samsung, BlackBerry (luôn tối, giữ phím chữ để gõ ký hiệu phụ) và Liquid Glass. Có thể đặt ảnh nền, ảnh được chép vào vùng riêng của ứng dụng, và chỉnh độ trong, hình dáng, khoảng cách của nút, chín kiểu hiệu ứng khi bấm. Từ gợi ý nằm trên phím, trên thanh hoặc cả hai; thêm tối đa hai chữ khi đủ chắc chắn. Nút Kiểm tra cập nhật chỉ mở trang Releases trong trình duyệt, ứng dụng không có quyền vào mạng. Tên gói vẫn là vn.labansung để cài đè được.
+Ba bộ: Samsung, Nhịp (luôn tối, giữ phím chữ để gõ ký hiệu phụ) và Pha lê. Có thể đặt ảnh nền, ảnh được chép vào vùng riêng của ứng dụng, và chỉnh độ trong, hình dáng, khoảng cách của nút, chín kiểu hiệu ứng khi bấm. Từ gợi ý nằm trên phím, trên thanh hoặc cả hai; thêm tối đa hai chữ khi đủ chắc chắn. Nút Kiểm tra cập nhật chỉ mở trang Releases trong trình duyệt, ứng dụng không có quyền vào mạng. Tên gói vẫn là vn.labansung để cài đè được.
 
 ## Kiểm chứng và giới hạn
 
-Kiểm tra JVM hiện có 18.507 ca gõ, sửa, gợi ý, chỗ chạm và lượt rà toàn bộ từ điển. Đã thử trên emulator Android 15 và máy thật Galaxy Z Fold7 (Android 17, bản 0.7.3): gõ Telex/VNI, sửa lỗi, hoàn tác, gập/mở, Chrome, Shopee, ẩn hàng số và dải điều hướng. Chưa xác nhận trên mọi ứng dụng soạn thảo; với ứng dụng không nhận composing text, bàn phím chốt phần đã gõ rồi chuyển sang nhập thẳng để không mất chữ. Bộ đo `benchViet` trên 85 câu viết tay (682 lượt đoán từ kế, 678 lượt hoàn thành từ) là phép đo mô phỏng trên máy tính, chưa đo trên điện thoại thật. Tự sửa xét phím chạm nhầm, quên dấu cách, cụm hay viết sai và hai từ đứng trước; bấm xóa ngay để hoàn tác. Gợi ý xét hai từ đứng trước. Chưa có dịch hay Galaxy AI.
+Kiểm tra JVM hiện có 19.152 ca gõ, sửa, gợi ý, chỗ chạm và lượt rà toàn bộ từ điển. Đã thử trên emulator Android 15 và máy thật Galaxy Z Fold7 (Android 17, bản 0.7.3): gõ Telex/VNI, sửa lỗi, hoàn tác, gập/mở, Chrome, Shopee, ẩn hàng số và dải điều hướng. Chưa xác nhận trên mọi ứng dụng soạn thảo; với ứng dụng không nhận composing text, bàn phím chốt phần đã gõ rồi chuyển sang nhập thẳng để không mất chữ. Bộ đo `benchViet` trên 85 câu viết tay (682 lượt đoán từ kế, 678 lượt hoàn thành từ) là phép đo mô phỏng trên máy tính, chưa đo trên điện thoại thật. Tự sửa xét phím chạm nhầm, quên dấu cách, cụm hay viết sai và hai từ đứng trước; bấm xóa ngay để hoàn tác. Gợi ý xét hai từ đứng trước. Chưa có dịch hay Galaxy AI.
 
 ## Build
 
-Mở thư mục dự án trong Android Studio. Dùng Gradle 9.6.0, Android Gradle Plugin 9.1.0, SDK 36 và JBR của Android Studio. Tạo bản thử cài song song (gói `vn.labansung.trial`): `. ./toolchain.ps1; & $gradle testViet assembleDebug -PsideTest`. Chạy `& $gradle testViet` cho bộ kiểm thử JVM và `& $gradle benchViet` để đo gợi ý theo tập câu `too/bench/du-lieu.txt`. Mã nguồn trong src/main/java, cấu hình IME trong src/main/res/xml.
+Mở thư mục dự án trong Android Studio. Dùng Gradle 9.6.0, Android Gradle Plugin 9.1.0, SDK 36 và JBR của Android Studio. Tạo bản thử cài song song (gói `vn.labansung.trial`): `. ./toolchain.ps1; & $gradle testViet assembleDebug -PsideTest` (cần khóa ký, xem mục Ký bản cài; chỉ kiểm biên dịch thì thêm `-Punsigned`). Chạy `& $gradle testViet` cho bộ kiểm thử JVM và `& $gradle benchViet` để đo gợi ý theo tập câu `too/bench/du-lieu.txt`. Mã nguồn trong src/main/java, cấu hình IME trong src/main/res/xml.
 
 ## Dữ liệu tiếng Việt
 
@@ -63,11 +76,11 @@ Thư mục src/main/java/viettelex lấy từ [VietTelex](https://github.com/ptr
 
 ## Ký bản cài
 
-Bản thử nghiệm cài song song dùng `testViet assembleDebug -PsideTest` (gói `vn.labansung.trial`). Bản chính thức dùng `assembleRelease` với bốn biến `ZEN_STORE`, `ZEN_STORE_PASSWORD`, `ZEN_ALIAS`, `ZEN_KEY_PASSWORD` trỏ tới khóa ký phát hành riêng, không đưa khóa lên kho. Bản chính thức có gói `vn.labansung`, không cài đè lên bản thử `vn.labansung.trial` hay bản xem trước `vn.labansung.preview`. Hãy sao lưu khóa ký và mật khẩu ở nơi an toàn; mất khóa thì không thể cập nhật đè cho người dùng đã cài.
+Bản thử nghiệm cài song song dùng `testViet assembleDebug -PsideTest` (gói `vn.labansung.trial`). Bản chính thức dùng `assembleRelease`. Từ 0.7.10 cả hai ký bằng cùng một khóa phát hành, qua bốn biến `ZEN_STORE`, `ZEN_STORE_PASSWORD`, `ZEN_ALIAS`, `ZEN_KEY_PASSWORD`. Không đưa khóa lên kho. Thiếu khóa hoặc sai vân tay chứng chỉ thì build báo lỗi, không ký bằng khóa debug. Bản chính thức có gói `vn.labansung`, không cài đè lên bản thử `vn.labansung.trial` hay bản xem trước `vn.labansung.preview`. Hãy sao lưu khóa ký và mật khẩu ở nơi an toàn; mất khóa thì không thể cập nhật đè cho người dùng đã cài.
 
 ## GitHub Actions
 
-Mỗi lần đẩy lên main hoặc chạy tay, Actions chạy `testViet`, `benchViet`, build bản thử và lưu APK thử làm artifact. Khi đẩy tag `v*`, Actions ký bản chính thức bằng khóa trong Secrets của kho rồi đưa vào mục Releases.
+Mỗi lần đẩy lên main hoặc chạy tay, Actions chạy `testViet`, `benchViet`, rồi biên dịch bản thử không ký. Khi đẩy tag `v*`, Actions ký bản chính thức bằng khóa trong Secrets của kho rồi đưa vào mục Releases.
 
 ## Giấy phép
 

@@ -15,15 +15,11 @@ en-common.txt: rút từ wordfreq, Robyn Speer, CC BY-SA 4.0, github.com/rspeer/
 
 Phần xử lý Telex: VietTelex, MIT, xem LICENSE-VietTelex.txt
 
-keyprior.bin và các bảng tần suất trong EnglishWordLists.kt: lấy nguyên từ VietTelex, github.com/ptrinh/VietTelex (docs/DATA-SOURCES.md).
-Phần tần suất tiếng Việt phát hành theo CC BY-SA 4.0. VietTelex ghi các nguồn đếm:
-- Wikipedia, Wikisource, Wikibooks, Wikivoyage, Wikiquote tiếng Việt, CC BY-SA 4.0
-- Tatoeba, CC BY 2.0 FR
-- FineWeb-2, HuggingFaceFW, ODC-By 1.0
-- OpenSubtitles (http://www.opensubtitles.org/) qua OPUS, Lison và Tiedemann, 2016 (LREC). OPUS không ghi giấy phép cho bộ này
-- FrequencyWords, Hermit Dave, CC BY-SA 4.0
+CommonSyllables và EnglishFrequency trong EnglishWordLists.kt do Zenboard tạo lại từ next-vi.txt và en-common.txt bằng too/tables.cjs. Bảng dẫn xuất đã đổi quy tắc đếm, ngưỡng và xếp hạng, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Không dùng keyprior.bin hoặc vnlm.bin của VietTelex.
+
+EnglishFreezePrefixes từ VietTelex, https://github.com/ptrinh/VietTelex/blob/main/docs/DATA-SOURCES.md. Danh sách tiền tố dẫn xuất từ enlexicon, giữ ghi công sau.
 Phần tần suất tiếng Anh:
-- Google Books Ngram Viewer data, © Google, CC BY 3.0 (https://books.google.com/ngrams), danh sách do orgtre/google-books-ngram-frequency làm sạch, CC BY 3.0
+- Google Books Ngram Viewer data, © Google, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/) (https://books.google.com/ngrams), danh sách do orgtre/google-books-ngram-frequency làm sạch, CC BY 3.0
 - wikipedia-word-frequency, Copyright (c) 2015 Ilya Semenov, MIT
 
 emoji.bin: VietTelex, từ Unicode emoji-test và CLDR, Unicode License v3, xem LICENSE-Unicode.txt

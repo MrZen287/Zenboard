@@ -10,27 +10,30 @@ import kotlin.math.*
 class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private val focus:Float,
  private val shape:Int=0,
  /** Hệ số khoảng cách ngang và dọc giữa các nút, 1 là chuẩn. */
- val gapX:Float=1f,val gapY:Float=1f){
+ val gapX:Float=1f,val gapY:Float=1f,accent:Int?=null){
+ var accent:Int?=accent
+ private fun tint(base:Int,amount:Float)=accent?.let{blend(base,it,amount)}?:base
  /** Chữ sáng trên nền tối. Có ảnh nền thì theo độ sáng của ảnh để chữ luôn đọc được. */
  val dark=kind==BERRY || (if(photo!=null)Photo.shade(photo)<.55f else night)
  val ink=if(kind==BERRY)0xfff4f4f2.toInt() else if(dark)0xfffafaff.toInt() else 0xff151519.toInt()
- val ground=when(kind){
+ val ground:Int get()=tint(when(kind){
   BERRY->0xff0b0b0c.toInt()
   GLASS->if(dark)0xff10131f.toInt() else 0xffdfe6f4.toInt()
   else->if(dark)0xff010102.toInt() else 0xffe9eaf0.toInt()
- }
- val strip=when{
+ },if(dark).19f else .21f)
+ val strip:Int get()=tint(when{
   photo!=null || kind==GLASS->if(dark)0x66101218 else 0x66ffffff
   kind==BERRY->0xff151517.toInt()
   dark->0xff17171a.toInt()
   else->0xffdcdee4.toInt()
- }
+ },.26f)
  private val picture=photo!=null || kind==GLASS
  val paper=if(picture)Paper() else null
  /** Nền đặc của thanh dán, hợp với mép trên của bàn phím. */
- val shelf:Int by lazy{
+ val shelf:Int get(){
   val seen=photo?.let{Photo.top(it,focus)}?:ground
-  when{
+  return when{
+   accent!=null->strip
    kind==BERRY && photo==null->0xff111113.toInt()
    picture->blend(seen,if(dark)Color.BLACK else Color.WHITE,.35f)
    dark->0xff111216.toInt()
@@ -139,7 +142,7 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   }
   private fun flat(c:Canvas){
    box.inset(dx,dy)
-   fill.color=if(special){if(dark)0xff17171a.toInt() else 0xffd3d4da.toInt()}else if(dark)0xff3a3a3d.toInt() else -1
+   fill.color=tint(if(special){if(dark)0xff17171a.toInt() else 0xffd3d4da.toInt()}else if(dark)0xff3a3a3d.toInt() else -1,if(special).30f else .11f)
    if(photo!=null)fill.alpha=(255*(1-clear)).toInt()
    form(c,corner(r),fill)
   }
@@ -265,12 +268,15 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   val shapes=arrayOf("Chuẩn","Vuông","Bo nhiều","Viên thuốc","Chiếc lá","Chỉ có chữ")
   /** Ký hiệu phụ in trên phím chữ như bàn phím BlackBerry, giữ phím để gõ. */
   val alt="q# w1 e2 r3 t( y) u_ i- o+ p@ a* s4 d5 f6 g/ h: j; k' l\" z7 x8 c9 v? b! n, m.".split(" ").associate{it[0] to it.substring(1)}
-  fun of(ctx:Context):Skin{
+  fun of(ctx:Context,color:Int?=null):Skin{
    val p=ctx.prefs()
    val night=ctx.resources.configuration.uiMode and 48==32
    return Skin(p.getInt("skin",0).coerceIn(0,2),night,if(p.getBoolean("photo",false))Photo.get(ctx) else null,
     p.getInt("clear",40).coerceIn(0,100)/100f,p.getInt("photoFocus",50).coerceIn(0,100)/100f,
-    p.getInt("shape",0),p.getInt("gapX",50).coerceIn(0,100)/50f,p.getInt("gapY",50).coerceIn(0,100)/50f)
+    p.getInt("shape",0),p.getInt("gapX",50).coerceIn(0,100)/50f,p.getInt("gapY",50).coerceIn(0,100)/50f,
+    if(p.getInt("skin",0)==SAMSUNG && p.getBoolean("dynamic",false) && !p.getBoolean("photo",false))
+     color?:if(android.os.Build.VERSION.SDK_INT>=31)ctx.getColor(android.R.color.system_accent1_500) else 0xff4083da.toInt()
+    else null)
   }
   fun blend(a:Int,b:Int,t:Float)=Color.rgb((Color.red(a)+(Color.red(b)-Color.red(a))*t).toInt(),
    (Color.green(a)+(Color.green(b)-Color.green(a))*t).toInt(),(Color.blue(a)+(Color.blue(b)-Color.blue(a))*t).toInt())

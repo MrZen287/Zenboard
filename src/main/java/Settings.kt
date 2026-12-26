@@ -51,7 +51,7 @@ class Settings:Activity(){
    if(!p.getBoolean("spell",true))"Đang tắt" else listOf("Tự sửa khi chắc chắn","Chỉ gợi ý, không tự sửa","Tự sửa mạnh tay")[int("level",2)]},
   Group("short","Gõ tắt",R.drawable.g_short,"Gõ chữ"){
    if(!p.getBoolean("short",true))"Đang tắt" else pairs().count{'=' in it}.let{if(it==0)"Chưa có từ nào" else "$it từ, ví dụ ${pairs().first{s->'=' in s}.replace("="," ra ")}"}},
-  Group("snips","Mẫu câu",R.drawable.g_snip,"Gõ chữ"){"Số tài khoản, địa chỉ, câu hay trả lời"},
+  Group("snips","Mẫu câu",R.drawable.g_snip,"Gõ chữ"){"Số điện thoại, địa chỉ, số tài khoản, câu hay trả lời"},
   Group("theme","Giao diện",R.drawable.g_theme,"Bàn phím"){SKINS[int("skin",2)]+", hiệu ứng "+PressLayer.names[int("press",PressLayer.names.size-1)].lowercase()},
   Group("look","Bố cục",R.drawable.g_look,"Bàn phím"){
    Fold.migrate(p);"Mở máy: "+OPEN[int("layoutOpen",3)].lowercase()+". Gập: "+CLOSED[int("layoutClosed",3)].lowercase()},
@@ -60,7 +60,7 @@ class Settings:Activity(){
   Group("feel","Rung và hiệu ứng",R.drawable.g_feel,"Bàn phím"){
    (if(p.getBoolean("vibe",true))"Rung "+listOf("theo máy","nhẹ","vừa","mạnh")[int("vibeLevel",3)] else "Không rung")+if(p.getBoolean("motion",true))", hiệu ứng mượt" else ", không hiệu ứng"},
   Group("clip","Bộ nhớ tạm và mã",R.drawable.g_clip,"Dữ liệu của bạn"){if(p.getBoolean("history",false))"Đang lưu lịch sử sao chép" else "Chưa lưu lịch sử sao chép"},
-  Group("backup","Sao lưu",R.drawable.g_save,"Dữ liệu của bạn"){"Từ đã học, gõ tắt và cài đặt"},
+  Group("backup","Sao lưu",R.drawable.g_save,"Dữ liệu của bạn"){"Từ đã học, gõ tắt, mẫu câu và cài đặt"},
   Group("report","Báo lỗi gõ",R.drawable.g_flag,"Trợ giúp"){"Gửi lại các phím vừa gõ khi ra sai chữ"},
   Group("about","Giới thiệu",R.drawable.g_about,"Trợ giúp"){"Phiên bản ${version()}, cập nhật và mẹo dùng"})}
  private fun int(key:String,most:Int)=p.getInt(key,0).coerceIn(0,most)
@@ -592,16 +592,16 @@ class Settings:Activity(){
    toggle("space","Tự thêm dấu cách sau dấu câu")
   }
   Card(b,"Học từ bạn").apply{
-   toggle("personal","Học theo thói quen của bạn","Chỉ lưu trên máy này, đã mã hóa",true)
+   toggle("personal","Học theo thói quen của bạn","Chỉ đọc khi mở bàn phím ở ô nhập thông thường, đã mã hóa",true)
    toggle("kinds","Phân biệt ứng dụng khi học","Tắt để dùng chung gợi ý cho tất cả ứng dụng",true,learn)
    toggle("perApp","Gợi ý riêng từng ứng dụng","Chỉ dùng mã ứng dụng rút gọn trên máy. Tắt để dùng chung theo nhóm.",true){learn() && p.getBoolean("kinds",true)}
-   button("Xóa các từ đã học",danger=true){ask("Xóa toàn bộ từ và cặp từ đã học?","Không lấy lại được, trừ khi bạn có tệp sao lưu."){Personal.reset(this@Settings);getSharedPreferences("adapt",0).edit().clear().apply();say("Đã xóa")}}
+   button("Xóa các từ đã học",danger=true){ask("Xóa toàn bộ từ, cặp từ và địa chỉ đã học?","Không lấy lại được, trừ khi bạn có tệp sao lưu."){Personal.reset(this@Settings);getSharedPreferences("adapt",0).edit().clear().apply();say("Đã xóa")}}
   }
  }
  private fun pairs()=p.getString("pairs","ko=không\ndc=được\nđc=được\nntn=như thế nào").orEmpty().lines()
  private fun shortcuts(b:LinearLayout){
   Card(b).toggle("short","Dùng gõ tắt","Chữ tắt được thay khi bấm dấu cách",true)
-  if(probe!=null){Card(b,"Danh sách").apply{button("Thêm từ gõ tắt"){};button("Sửa cả danh sách dạng văn bản"){}};return}
+  if(probe!=null){Card(b,"Danh sách").apply{button("Thêm từ gõ tắt"){};button("Sửa cả danh sách dạng văn bản"){}};Card(b,"Chữ tắt chỉ gợi ý").button("Thêm chữ tắt chỉ gợi ý"){};return}
   val spot=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};b.addView(spot)
   fun store(list:List<String>){p.edit().putString("pairs",list.filter{it.isNotBlank()}.joinToString("\n")).apply()}
   fun draw(){
@@ -619,11 +619,26 @@ class Settings:Activity(){
    }
   }
   draw()
+  // Chữ tắt ở trên tự thay khi bấm cách. Loại này chỉ mời, nội dung được mã hóa cùng Mẫu câu.
+  val calls=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};b.addView(calls)
+  fun list(){
+   calls.removeAllViews()
+   Card(calls,"Chữ tắt chỉ gợi ý").apply{
+    text("Hợp với số tài khoản hay đoạn dài. Gõ đúng chữ tắt thì nội dung hiện phía trên phím, chạm mới thay.")
+    button("Thêm chữ tắt chỉ gợi ý",more=true){edit(-1,must=true){list()}}
+    Snips.items.forEachIndexed{i,s->if(s.key.isNotEmpty())button(s.key,Handy.label(s.text)){edit(i,must=true){list()}}}
+   }
+  }
+  list();Snips.load(this){if(!isDestroyed && built=="short")list()}
   Personal.start(applicationContext)
   Card(b,"Tự học").apply{
    val list=Personal.learned()
-   if(list.isEmpty())text("Chưa có gì. Khi bạn chọn cùng một gợi ý cho một chữ tắt, hoặc sửa cùng một lỗi hai lần, bàn phím sẽ nhớ và tự đổi. Bấm xóa ngay sau khi nó đổi để bỏ.")
+   val places=Personal.addresses()
+   val phones=Personal.phones
+   if(list.isEmpty() && places.isEmpty() && phones.isEmpty())text("Chưa có gì. Khi bạn chọn cùng một gợi ý cho một chữ tắt, hoặc sửa cùng một lỗi hai lần, bàn phím sẽ nhớ và tự đổi. Bấm xóa ngay sau khi nó đổi để bỏ.")
    for((from,to) in list.take(60))button("$from ra $to","Chạm để bỏ"){ask("Không tự đổi \"$from\" thành \"$to\" nữa?",yes="Bỏ"){Personal.unfix(from);stage.postDelayed({if(built=="short")reload()},150)}}
+   for(a in phones)button(a,"Số điện thoại đã học. Chạm để quên"){ask("Quên $a?",yes="Quên"){Personal.dropPhone(a);stage.postDelayed({if(built=="short")reload()},150)}}
+   for(a in places)button(a,"Địa chỉ đã học. Chạm để quên"){ask("Quên $a?",yes="Quên"){Personal.dropAddress(a);stage.postDelayed({if(built=="short")reload()},150)}}
   }
  }
  private fun pair(at:Int,store:(List<String>)->Unit,done:()->Unit){
@@ -643,30 +658,48 @@ class Settings:Activity(){
   }.apply{if(now!=null)button("Xóa từ này",danger=false){store(pairs().filterIndexed{i,_->i!=at});done();true}}.button("Hủy").show(if(now==null)short.edit else null)
  }
  private fun snippets(b:LinearLayout){
-  if(probe!=null){Card(b,"Mẫu câu của bạn").button("Thêm mẫu câu","Số tài khoản, địa chỉ, câu trả lời sẵn"){};return}
+  if(probe!=null){Card(b,"Thông tin hay dùng").apply{button("Thêm số điện thoại"){};button("Thêm địa chỉ"){};button("Thêm dòng khác"){}};Card(b,"Mẫu câu của bạn").button("Thêm mẫu câu","Số tài khoản, địa chỉ, câu trả lời sẵn"){};return}
   val spot=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};b.addView(spot)
-  hint(b,"Mở bằng cách giữ dấu phẩy trên bàn phím rồi chạm hình dấu trang. Mẫu câu được mã hóa và chỉ nằm trên máy này. Đừng lưu mật khẩu ở đây.")
+  hint(b,"Mở bằng cách giữ dấu phẩy trên bàn phím rồi chạm hình dấu trang. Tất cả được mã hóa trên máy này, chỉ rời máy khi bạn tự tạo tệp sao lưu. Đừng lưu mật khẩu ở đây.")
   fun draw(){
    spot.removeAllViews()
-   if(Snips.items.isEmpty())empty(spot,R.drawable.g_snip,"Chưa có mẫu câu nào","Lưu sẵn số tài khoản, địa chỉ hay câu trả lời, rồi dán bằng một chạm.")
-   Card(spot).apply{
+   Card(spot,"Thông tin hay dùng").apply{
+    text("Gõ ba ký tự đầu là bàn phím mời nguyên dòng, không cần gõ dấu. Ô điện thoại còn trống thì mời sẵn số.")
+    button("Thêm số điện thoại",more=true){edit(-1,Handy.PHONE){draw()}}
+    button("Thêm địa chỉ",more=true){edit(-1,Handy.HOME){draw()}}
+    button("Thêm dòng khác",more=true){edit(-1,Handy.OTHER){draw()}}
+    Snips.items.forEachIndexed{i,s->if(s.kind.isNotEmpty())button(s.text.take(80),short(s)){edit(i){draw()}}}
+   }
+   if(Snips.items.none{it.kind.isEmpty()})empty(spot,R.drawable.g_snip,"Chưa có mẫu câu nào","Lưu sẵn số tài khoản, địa chỉ hay câu trả lời, rồi dán bằng một chạm.")
+   Card(spot,"Mẫu câu").apply{
     button("Thêm mẫu câu",more=true){edit(-1){draw()}}
-    Snips.items.forEachIndexed{i,s->button(s.name.ifBlank{s.text.take(40)},if(s.name.isBlank())"" else s.text.take(80)){edit(i){draw()}}}
+    Snips.items.forEachIndexed{i,s->if(s.kind.isEmpty())button(s.name.ifBlank{s.text.take(40)},listOf(short(s),if(s.name.isBlank())"" else s.text.take(80)).filter{it.isNotEmpty()}.joinToString(". ")){edit(i){draw()}}}
    }
   }
   Snips.load(this){if(!isDestroyed && built=="snips")draw()}
  }
- private fun edit(at:Int,done:()->Unit){
+ private fun short(s:Snip)=if(s.key.isEmpty())"" else "Chữ tắt: ${s.key}"
+ /** [kind] là loại của mục mới, xem [Snip.kind]. [must]: bắt buộc có chữ tắt. */
+ private fun edit(at:Int,kind:String="",must:Boolean=false,done:()->Unit){
   val now=Snips.items.getOrNull(at)
+  val sort=now?.kind?:kind
+  val what=when(sort){Handy.PHONE->"số điện thoại";Handy.HOME->"địa chỉ";Handy.OTHER->"dòng hay dùng";else->if(must)"chữ tắt" else "mẫu câu"}
+  val key=Field(look,if(must)"Chữ tắt" else "Chữ tắt (không bắt buộc)","stk",now?.key.orEmpty(),helper="Gõ đúng chữ này thì bàn phím mời nội dung, không tự thay.")
   val name=Field(look,"Tên (không bắt buộc)","Số tài khoản",now?.name.orEmpty())
-  val text=Field(look,"Nội dung sẽ dán","",now?.text.orEmpty(),3)
-  fun store(list:List<Snip>)=Snips.save(this,list){ok->if(!isDestroyed){if(ok)done() else say("Không lưu được mẫu câu")}}
-  Sheet(look,if(now==null)"Thêm mẫu câu" else "Sửa mẫu câu").add(name).add(text).button("Lưu",true){
-   val s=Snip(name.text.trim().take(60),text.text.take(4000))
-   if(s.text.isBlank()){text.error="Hãy nhập nội dung sẽ dán";false}
+  val text=if(sort.isEmpty())Field(look,"Nội dung sẽ dán","",now?.text.orEmpty(),3) else Field(look,"Nội dung",if(sort==Handy.PHONE)"0912 345 678" else "",now?.text.orEmpty())
+  fun store(list:List<Snip>)=Snips.save(this,list){ok->if(!isDestroyed){if(ok)done() else say("Không lưu được")}}
+  Sheet(look,(if(now==null)"Thêm " else "Sửa ")+what).apply{if(must)add(key);if(sort.isEmpty())add(name)}.add(text).apply{if(!must)add(key)}.button("Lưu",true){
+   val s=Snip(name.text.trim().take(60),if(sort.isEmpty())text.text.take(4000) else text.text.trim(),key.text.trim(),sort)
+   val same=Snips.items.withIndex().any{(i,x)->i!=at && s.key.isNotEmpty() && x.key.equals(s.key,true)}
+   if(must && s.key.isEmpty()){key.error="Hãy nhập chữ tắt";false}
+   else if(s.key.length>20 || s.key.any{!it.isLetterOrDigit()}){key.error="Chữ tắt chỉ gồm chữ và số, liền nhau, tối đa 20 ký tự";false}
+   else if(same){key.error="Chữ tắt này đã dùng cho mục khác";false}
+   else if(s.text.length>Handy.MOST && (s.key.isNotEmpty() || sort.isNotEmpty())){text.error="Nội dung tối đa ${Handy.MOST} ký tự";false}
+   else if(sort==Handy.PHONE && Handy.digits(s.text).length !in 6..15){text.error="Số điện thoại chưa đúng";false}
+   else if(s.text.isBlank()){text.error="Hãy nhập nội dung sẽ dán";false}
    else if(now==null && Snips.items.size>=Snips.MAX){text.error="Đã đủ ${Snips.MAX} mẫu câu. Xóa bớt một mẫu rồi thêm lại.";false}
    else{store(if(now==null)Snips.items+s else Snips.items.mapIndexed{i,x->if(i==at)s else x});true}
-  }.apply{if(now!=null)button("Xóa mẫu câu"){ask("Xóa mẫu câu này?"){store(Snips.items.filterIndexed{i,_->i!=at})};true}}.button("Hủy").show(if(now==null)name.edit else null)
+  }.apply{if(now!=null)button("Xóa $what"){ask("Xóa $what này?"){store(Snips.items.filterIndexed{i,_->i!=at})};true}}.button("Hủy").show(if(now!=null)null else if(must)key.edit else if(sort.isEmpty())name.edit else text.edit)
  }
 
  // ----- Bàn phím -----
@@ -684,13 +717,14 @@ class Settings:Activity(){
   }
   var shapes:()->Unit={}
   fun skin(kind:Int,shape:Int)=Skin(kind,look.dark,null,.4f,.5f,shape)
-  Card(b,"Bộ giao diện").tiles("skin","Kiểu bàn phím",SKINS,"BlackBerry: giữ phím chữ để gõ ký hiệu nhỏ ở góc phím.",3,{skin(it,0)},listOf("z e n","|a b|"),34){refresh();shapes()}
+  Card(b,"Bộ giao diện").tiles("skin","Kiểu bàn phím",SKINS,"Ở kiểu Nhịp, giữ phím chữ để gõ ký hiệu nhỏ ở góc phím.",3,{skin(it,0)},listOf("z e n","|a b|"),34){refresh();shapes()}
+  Card(b,"Samsung").toggle("dynamic","Dynamic","Lấy màu chủ đạo từ biểu tượng ứng dụng. Nếu không có màu phù hợp, dùng màu hệ thống. Tắt ảnh nền để sử dụng.",false,{int("skin",2)==Skin.SAMSUNG && !p.getBoolean("photo",false)}){refresh()}
   Card(b,"Hiệu ứng khi bấm").choice("press","Kiểu hiệu ứng",*PressLayer.names,note="Cần bật Hiệu ứng mượt trong mục Rung và hiệu ứng.",needs=on("motion")){refresh();board?.demo()}
   var keys:Card?=null
   rest{keys=Card(b,"Nút").apply{shapes=tiles("shape","Hình dáng nút",Skin.shapes.toList(),"",3,{skin(int("skin",2),it)},listOf("a b"),44){refresh()}}}
   rest{keys?.slider("gapX","Khoảng cách ngang","",50,50){soon()}}
   rest{keys?.slider("gapY","Khoảng cách dọc","",50,50){soon()}}
-  rest{keys?.slider("clear","Độ trong của nút","Càng cao càng thấy rõ nền. Có tác dụng khi dùng ảnh nền hoặc Liquid Glass.",40,needs={p.getInt("skin",0)==Skin.GLASS || p.getBoolean("photo",false)}){soon()}}
+  rest{keys?.slider("clear","Độ trong của nút","Càng cao càng thấy rõ nền. Có tác dụng khi dùng ảnh nền hoặc kiểu Pha lê.",40,needs={p.getInt("skin",0)==Skin.GLASS || p.getBoolean("photo",false)}){soon()}}
   rest{Card(b,"Ảnh nền").apply{
    val has=Photo.exists(this@Settings)
    button(if(has && probe==null)"Đổi ảnh nền" else "Chọn ảnh nền","Ảnh được chép vào máy, không gửi đi đâu"){
@@ -732,6 +766,11 @@ class Settings:Activity(){
   Card(b).apply{
    toggle("tools","Cho phép mở thanh công cụ","Giữ dấu phẩy để mở. Giữ ABC hoặc !#1 để nói, giữ phím cách để đổi kiểu gõ.",true)
    toggle("faces","Gợi ý emoji khi gõ :))","Gõ :)) hoặc :v, :(, <3 thì hiện vài emoji để chọn, kể cả khi thanh công cụ đang tắt",true)
+   toggle("wordIcons","Gợi ý emoji theo từ","Gõ sinh nhật, cà phê, cảm ơn thì có emoji hợp nghĩa trong dải từ gợi ý. Cần đặt Từ gợi ý hiện ở trên thanh hoặc cả hai",true)
+   toggle("calc","Tính nhanh khi gõ dấu =","Gõ 250k x 3 = thì hiện 750k để chạm chèn vào",true)
+   toggle("tails","Gợi ý đuôi email và trang web","Gõ tên trong ô email thì hiện @gmail.com, gõ tên trang thì hiện .com, .vn, .com.vn để chạm chèn vào. Địa chỉ bạn hay gõ cũng hiện, giữ vào để quên",true)
+   toggle("quick","Gợi ý thông tin hay dùng và chữ tắt","Gõ vài ký tự đầu của số điện thoại, địa chỉ nhà, hoặc gõ đúng chữ tắt thì hiện nội dung để chạm chèn vào. Nhập ở trang Mẫu câu",true)
+   toggle("lineTone","Gợi ý thêm dấu cả câu","Gõ không dấu từ ba từ trở lên thì hiện nút Thêm dấu. Chạm mới đổi, bấm xóa ngay sau đó để trả lại",true)
    choice("pickerMode","Nút đổi bàn phím","Tự động","Luôn hiện","Ẩn",note="Tự động: ẩn khi phát hiện nút đổi bàn phím của hệ thống.",order=listOf(2,0,1),needs=able)
   }
   if(probe!=null){Card(b,"Nút đang ghim").button("Thứ tự các nút trên thanh","Ghim, bỏ ghim, sắp xếp tối đa bốn nút"){};return}
@@ -781,7 +820,7 @@ class Settings:Activity(){
  private fun clipboard(b:LinearLayout){
   val history=on("history",false)
   Card(b,"Lịch sử sao chép").apply{
-   toggle("history","Lưu những gì đã sao chép","Chỉ lưu trên máy này")
+   toggle("history","Lưu những gì đã sao chép","Chỉ đọc khi mở bàn phím ở ô nhập thông thường")
    toggle("photos","Lưu cả ảnh",needs=history)
    choice("limit","Số mục gần đây","200","50","100","500",order=listOf(1,2,0,3),needs=history)
    choice("ttl","Tự xóa mục chưa ghim sau","24 giờ","1 giờ","7 ngày","Không xóa",order=listOf(1,0,2,3),needs=history)
@@ -797,7 +836,7 @@ class Settings:Activity(){
  }
  private fun backup(b:LinearLayout){
   Card(b,"Tệp sao lưu").apply{
-   button("Sao lưu những gì đã học","Gồm từ đã học, gõ tắt và cài đặt, khóa bằng mật khẩu bạn đặt"){
+   button("Sao lưu những gì đã học","Gồm từ đã học, gõ tắt, mẫu câu và cài đặt, khóa bằng mật khẩu bạn đặt"){
     password("Đặt mật khẩu cho tệp sao lưu","Quên mật khẩu thì không mở lại được tệp này.",true){secret=it
      runCatching{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,"Zenboard-sao-luu.zen"),SAVE)}
       .onFailure{say("Máy không có ứng dụng chọn tệp")}}
@@ -807,7 +846,7 @@ class Settings:Activity(){
      .onFailure{say("Máy không có ứng dụng chọn tệp")}
    }
   }
-  hint(b,"Mẫu câu, lịch sử sao chép và ảnh nền không nằm trong tệp sao lưu.")
+  hint(b,"Lịch sử sao chép và ảnh nền không nằm trong tệp sao lưu.")
  }
  /** Dựng lại trang đang mở tại đúng chỗ đang cuộn. */
  private fun reload(){
@@ -843,10 +882,10 @@ class Settings:Activity(){
   Personal.start(applicationContext)
   kotlin.concurrent.thread{
    val ok=runCatching{
-    val data=Backup.seal(Backup.pack(p.all,Personal.export()),word)
+    val data=Backup.seal(Backup.pack(p.all,checkNotNull(Personal.export()),Snips.all(applicationContext)),word)
     checkNotNull(contentResolver.openOutputStream(uri,"wt")).use{it.write(data)}
    }.isSuccess
-   runOnUiThread{say(if(ok)"Đã sao lưu" else "Không ghi được tệp")}
+   runOnUiThread{say(if(ok)"Đã sao lưu" else "Chưa sao lưu được. Hãy thử lại")}
   }
  }
  private fun load(uri:android.net.Uri,word:String){
@@ -860,7 +899,8 @@ class Settings:Activity(){
     val text=Backup.open(data,word)?:return@runCatching "Đây không phải tệp sao lưu của Zenboard"
     val content=Backup.unpack(text)
     p.edit().apply{for((k,v) in content.prefs)when(v){is Boolean->putBoolean(k,v);is Int->putInt(k,v);is String->putString(k,v)}}.apply()
-    Personal.absorb(content.habits)
+    if(!Personal.absorb(content.habits))return@runCatching "Chưa lưu được từ đã học. Hãy thử lại"
+    if(!Snips.merge(applicationContext,content.snips))return@runCatching "Đã khôi phục, nhưng chưa lưu được mẫu câu"
     "Đã khôi phục"
    }.getOrElse{if(it is javax.crypto.AEADBadTagException)"Sai mật khẩu" else "Không đọc được tệp này"}
    runOnUiThread{if(!isDestroyed){say(note);reload()}}
@@ -869,6 +909,9 @@ class Settings:Activity(){
 
  // ----- Trợ giúp -----
  private fun reporting(b:LinearLayout){
+  Card(b,"Chẩn đoán").apply{
+   toggle("traceOptIn","Ghi phím để tìm lỗi","Tối đa 90 phím trong RAM. Tắt để xóa và ngừng ghi.",changed={if(!it){Trace.clear();fill("report")}})
+  }
   if(probe!=null){Card(b,"Gửi báo cáo").apply{button("Chép báo cáo"){};button("Gửi qua ứng dụng khác"){};button("Xóa các phím đã nhớ"){}};return}
   // Chụp lại trước khi gõ vào các ô bên dưới làm trôi mất.
   val want=Field(look,"Bạn muốn ra chữ gì?")
@@ -877,7 +920,7 @@ class Settings:Activity(){
   for(f in listOf(want,list))b.addView(f,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8);bottomMargin=dp(8)})
   fun made()=Trace.report(version(),"${Build.MODEL}, Android ${Build.VERSION.RELEASE}","Kiểu gõ: ${if(p.getInt("input",0)==1)"VNI" else "Telex"}, mức tự sửa ${p.getInt("level",0)}",want.text,list.text)
   Card(b,"Gửi báo cáo").apply{
-   button("Chép báo cáo","Rồi dán vào chỗ chat với Claude"){getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Zenboard",made()));say("Đã chép")}
+   button("Chép báo cáo","Kiểm tra nội dung riêng tư trước khi chia sẻ"){getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Zenboard",made()));say("Đã chép")}
    button("Gửi qua ứng dụng khác"){startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,made()),"Gửi báo cáo"))}
    button("Xóa các phím đã nhớ",danger=true){Trace.clear();list.edit.setText("")}
   }
@@ -886,7 +929,7 @@ class Settings:Activity(){
   if(probe==null)b.addView(LinearLayout(this).apply{
    gravity=Gravity.CENTER_VERTICAL;setPadding(dp(4),dp(8),0,dp(8))
    addView(ImageView(context).apply{setImageResource(R.mipmap.ic_app);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},LinearLayout.LayoutParams(dp(60),dp(60)))
-   addView(LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;addView(look.label("Zenboard ${version()}",19f,look.ink,true));addView(look.note("Gõ tiếng Việt nhanh và gọn"))},LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(16)})
+   addView(LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;addView(look.label("Zenboard ${version()}",19f,look.ink,true));addView(look.note("Tiếng Việt theo cách bạn gõ"))},LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(16)})
   })
   Card(b,"Cập nhật").button("Kiểm tra cập nhật","Mở trang tải bằng trình duyệt, không cần tài khoản."){
    runCatching{startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(RELEASES)))}.onFailure{say("Máy không có trình duyệt")}
@@ -913,7 +956,7 @@ class Settings:Activity(){
   const val RELEASES="https://github.com/MrZen287/Zenboard/releases/latest"
   const val FIND="find"
   const val GUIDE="Hướng dẫn sử dụng"
-  val SKINS=listOf("Samsung","BlackBerry","Liquid Glass")
+  val SKINS=listOf("Samsung","Nhịp","Pha lê")
   val OPEN=arrayOf("Chia đôi","Liền","Lệch trái","Lệch phải")
   val CLOSED=arrayOf("Gọn","Vừa màn","Lệch trái","Lệch phải")
   val COMMON=listOf("Độ rung","Mức tự sửa","Chọn ảnh nền","Kiểu hiệu ứng","Bố cục khi mở","Đặt dấu kiểu mới","Sao lưu những gì đã học")

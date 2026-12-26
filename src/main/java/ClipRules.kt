@@ -5,6 +5,7 @@ object ClipRules {
  val hours=listOf(24,1,168,0)
  private val number=Regex("""(?<![0-9])[0-9]{4,8}(?![0-9])""")
  private val label=Regex("""(?i)\b(otp|verification code|security code|passcode|one.time|mã (?:xác (?:minh|thực|nhận)|bảo mật|đăng nhập|giao dịch))\b""")
+ private val privateLink=Regex("""(?i)(?:https?://[^\s/]*@|[?&#;](?:token|access_token|refresh_token|id_token|auth|code|signature|sig|key|session|password|secret|api_key|x-amz-signature)=|/(?:reset-password|magic-link|auth/reset)/)""")
  private val secret=Regex("""(?i)\b(password|passwd|mật khẩu|pin|cvv|cvc|recovery code|private key|bearer|api[_ -]?key|access[_ -]?token)\b|(?:\d[ -]?){13,19}""")
  private val spaced=Regex("""(?<![0-9])[0-9]{3}[\p{Zs}\t-]+[0-9]{3}(?![0-9])""")
  fun otp(s:String):String? {
@@ -16,7 +17,7 @@ object ClipRules {
  }
  fun sensitive(s:String):Boolean {
   val t=s.trim()
-  return spaced.containsMatchIn(t) || number.containsMatchIn(t) || label.containsMatchIn(t) || secret.containsMatchIn(t) ||
+  return privateLink.containsMatchIn(t) || spaced.containsMatchIn(t) || number.containsMatchIn(t) || label.containsMatchIn(t) || secret.containsMatchIn(t) ||
    (t.length>=8 && t.none{it.isWhitespace()} && t.any{it.isLetter()} && t.any{it.isDigit()} && !t.startsWith("https://"))
  }
  private val site=Regex("""(?i)^(?:https?://|www\.)[^\s/?#]+\S*$""")
@@ -27,7 +28,7 @@ object ClipRules {
   */
  fun clip(text:String,time:Long,codes:Boolean=true,others:Boolean=true):Clip?{
   val t=text.trim()
-  if(t.isEmpty())return null
+  if(t.isEmpty() || privateLink.containsMatchIn(t))return null
   if(site.matches(t))return if(!others)null else Clip(t,t.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringAfter('@').removePrefix("www."),Clip.Kind.LINK,time)
   val code=otp(t)
   if(code!=null && (label.containsMatchIn(t) || code.length==6))

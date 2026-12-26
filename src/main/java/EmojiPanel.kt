@@ -65,7 +65,9 @@ class EmojiPanel(ctx:Context,private val dark:Boolean,private val pick:(View,Str
  private fun showTones(list:List<String>){
   tabs.removeAllViews()
   for(s in list)tab(s,true){choose(it,s);drawTabs()}
-  tab("×",false){drawTabs()}
+  tabs.addView(KeyFace(context,"close",dark).apply{
+   label="Đóng";setOnClickListener{drawTabs()}
+  },LayoutParams(0,-1,1f))
  }
  private fun drawTabs(){
   tabs.removeAllViews()

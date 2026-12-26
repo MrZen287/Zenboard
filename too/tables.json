@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "next-vi.txt": "d0a356da04fbe3bcd39c05ae4d2b5c72f1785e1155f86587260f3e2a0540afbc",
+    "en-common.txt": "1882ec514fa7d216d3f05006fd6eefe2df51d6cbc0bad95e73dd304a4c6f757c"
+  },
+  "common": 2732,
+  "words": 1298,
+  "pairs": 1744
+}

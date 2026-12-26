@@ -6,6 +6,12 @@ import java.io.InputStream
 class WordModel(open:(String)->InputStream) {
  private class Row(val total:Int,val words:List<String>,val counts:IntArray){
   val index=HashMap<String,Int>().apply{words.forEachIndexed{i,w->put(w.lowercase(),counts[i])}}
+  /** Bảng chỉ giữ các từ hay gặp, phần đếm đã bị cắt dành cho từ khác. */
+  private val sum=counts.sum()
+  fun mix(w:String,p:Double):Double{
+   val rest=maxOf(0,total-sum)+.5*counts.size+5
+   return (maxOf(0.0,(index[w]?:0)-.5)+rest*p)/(sum+rest)
+  }
  }
  private val variants=HashMap<String,MutableList<String>>()
  private val rows=HashMap<String,String>()
@@ -76,6 +82,17 @@ class WordModel(open:(String)->InputStream) {
  fun spell(word:String)=spells.getOrPut(word){com.viettelex.keyboard.TelexSpell.variants(word).orEmpty().sortedByDescending{it.second}.map{it.first}}
  /** Các từ viết không dấu đúng bằng [key]. */
  fun same(key:String):List<String> =variants[key].orEmpty()
+ /** Các chữ viết không dấu đúng bằng [key], kể cả từ một chữ cái như ở, ạ, à. */
+ fun marked(key:String):List<String> =if(key.length==1)single[key].orEmpty() else same(key)
+ private val single by lazy{everyday().filter{it.length==1 && it[0].isLetter()}.groupBy{Marks.plain(it)}}
+ /** Xác suất của [word] sau [before] [previous], để chọn dấu cho cả câu. Mọi chữ đều viết thường. */
+ fun fit(word:String,previous:String,before:String):Double{
+  var p=maxOf((common.index[word]?:0).toDouble(),.2)/common.total
+  if(previous.isEmpty())return p
+  row(previous)?.let{p=it.mix(word,p)}
+  if(before.isNotEmpty())row("$before $previous")?.let{p=it.mix(word,p)}
+  return p
+ }
  fun rank(key:String,previous:String,before:String=""):List<String>{
   val words=variants[key].orEmpty()
   return if(previous.isEmpty())words else words.sortedByDescending{chance(it,previous,before)}

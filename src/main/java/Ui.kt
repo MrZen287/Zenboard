@@ -20,14 +20,14 @@ import kotlin.math.*
 class Look(val ctx:Context){
  val dark=ctx.resources.configuration.uiMode and 48==32
  private fun pick(light:Long,night:Long)=(if(dark)night else light).toInt()
- val ground=pick(0xfff3f4f7,0xff0c0d11)
+ val ground=pick(0xffeff6f5,0xff0b1417)
  val card=pick(0xffffffff,0xff181a21)
  /** Lòng rãnh của công tắc chọn và ô biểu tượng. */
  val well=pick(0xffe9ebf1,0xff272a34)
  val line=pick(0xffe6e8ee,0xff2a2d37)
  val ink=pick(0xff12151c,0xfff2f3f7)
  val soft=pick(0xff5a6274,0xffa5acbb)
- val accent=pick(0xff2560f0,0xff8ab2ff)
+ val accent=pick(0xff006c64,0xff68e1ca)
  val onAccent=pick(0xffffffff,0xff0c1326)
  /** Mép dưới của phím đang chọn. */
  val lip=pick(0xff1846bd,0xff5c86d6)

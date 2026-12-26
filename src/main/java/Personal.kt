@@ -15,6 +15,12 @@ object Personal:Own {
  private var failures=0
  /** Từ đã giữ và cách sửa đã học, đọc được ngay cả khi luồng khác đang giữ [habits]. */
  @Volatile private var quick=Habits.Quick(emptySet(),emptyMap())
+ /** Địa chỉ đã học, hay dùng đứng trước. */
+ @Volatile private var book=emptyList<String>()
+ @Volatile var often=emptyList<String>()
+  private set
+ @Volatile var phones=emptyList<String>()
+  private set
  private fun report(){
   android.util.Log.w("Zenboard","Không thể đọc hoặc ghi dữ liệu học cá nhân")
  }
@@ -26,7 +32,7 @@ object Personal:Own {
   file=File(ctx.noBackupFilesDir,"word-counts.v1")
   worker.execute{
    val saved=if(!file.exists() && !File(file.path+".bak").exists())"" else read()?:return@execute
-   synchronized(habits){habits.restore(saved);quick=habits.quick();ready=true}
+   synchronized(habits){habits.restore(saved);quick=habits.quick();places();ready=true}
   }
  }
  /** Kho khóa có thể chưa sẵn sàng lúc vừa mở máy nên thử lại. Không ghi đè tệp nếu chưa đọc được. */
@@ -56,7 +62,10 @@ object Personal:Own {
  private fun later(){if(pending==null)pending=worker.schedule({save()},20,TimeUnit.SECONDS)}
  private inline fun change(crossinline f:()->Unit){worker.execute{synchronized(habits){f()};later()}}
  /** Như [change], cho những việc đổi từ đã giữ hoặc cách sửa. */
- private inline fun alter(crossinline f:()->Unit)=change{f();quick=habits.quick()}
+ private inline fun alter(crossinline f:()->Unit)=change{f();quick=habits.quick();places()}
+ private fun places(){book=habits.addresses();often=habits.often();phones=habits.phones()}
+ fun phone(n:String){worker.execute{synchronized(habits){habits.phone(n);places()};save()}}
+ fun dropPhone(n:String){phones=phones-n;worker.execute{synchronized(habits){habits.dropPhone(n);places()};save()}}
  // Cụm bàn phím sẽ gợi ý sau từ vừa học, chờ các từ kế tiếp để tự chấm đúng sai.
  private var due:List<String>?=null
  private var hit=0
@@ -75,6 +84,10 @@ object Personal:Own {
    due=model?.let{synchronized(habits){Guess(it,habits,kind,trust).more(before+word)}}
   }
  }
+ fun addresses()=if(ready)book else emptyList()
+ /** Địa chỉ hiếm khi học nên ghi ngay, không chờ gộp như từ. */
+ fun address(a:String){worker.execute{synchronized(habits){habits.address(a);places()};save()}}
+ fun dropAddress(a:String){book=book-a;worker.execute{synchronized(habits){habits.dropAddress(a);places()};save()}}
  fun forget(before:List<String>,word:String,kind:String)=change{habits.forget(before,word,kind)}
  fun correct(wrong:String,right:String)=alter{habits.correct(wrong,right)}
  fun unfix(word:String)=alter{habits.unfix(word)}
@@ -84,8 +97,15 @@ object Personal:Own {
  /** Đoán với dữ liệu đã học. [own] tắt thì chỉ dùng dữ liệu chung. */
  override fun <T> guess(model:WordModel,own:Boolean,kind:String,trust:(String)->Boolean,f:(Guess)->T):T=
   if(!own || !ready)f(Guess(model,null,"",trust)) else synchronized(habits){f(Guess(model,habits,kind,trust))}
- fun export()=synchronized(habits){habits.copy()}.encode()
- fun absorb(data:String)=alter{habits.absorb(data)}
+ /** Chờ đọc xong tệp đã học rồi mới chép, null khi không đọc được. Không gọi ở luồng giao diện hay luồng học. */
+ fun export():String?=worker.submit(java.util.concurrent.Callable{if(ready)synchronized(habits){habits.copy()}.encode() else null}).get()
+ /** Gộp dữ liệu từ tệp sao lưu và ghi ngay. Trả về false khi chưa lưu được. */
+ fun absorb(data:String):Boolean=worker.submit(java.util.concurrent.Callable{
+  if(!ready)return@Callable false
+  synchronized(habits){habits.absorb(data);quick=habits.quick();places()}
+  save()
+  failures==0
+ }).get()
  /** Runs on the worker only. */
  private fun save(){
   pending?.cancel(false);pending=null
@@ -107,10 +127,10 @@ object Personal:Own {
  override fun kept(word:String)=ready && quick.kept(word)
  fun reset(ctx:Context){
   start(ctx)
-  ready=false
+  ready=false;book=emptyList();often=emptyList();phones=emptyList()
   worker.execute{
    pending?.cancel(false);pending=null
-   synchronized(habits){habits.restore("");quick=habits.quick();AtomicFile(file).delete();ready=true}
+   synchronized(habits){habits.restore("");quick=habits.quick();places();AtomicFile(file).delete();ready=true}
   }
  }
 }

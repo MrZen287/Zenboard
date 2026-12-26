@@ -44,6 +44,25 @@ object InputPolicy {
  fun touchZone(wide:Boolean,split:Boolean,right:Boolean,key:String)=
   (if(wide)"inner" else "cover")+(if(split)"Split" else "Full")+(if(right)"R" else "L")+key
  val labels=linkedMapOf("▣" to "Bộ nhớ tạm","snip" to "Mẫu câu","edit" to "Chỉnh văn bản","⚙" to "Cài đặt",
-   "float" to "Bàn phím nổi","✓" to "Kiểm tra chính tả","⌨" to "Chọn bàn phím")
+   "float" to "Bàn phím nổi","tone" to "Thêm dấu","⌨" to "Chọn bàn phím")
+ fun liveCode(time:Long,now:Long,used:Long)=time>used && now-time in 0L until 60000L
+ fun tools(pins:List<String>,tone:Boolean,picker:Boolean,more:Boolean):List<String>{
+  val available=labels.keys.filter{(tone || it!="tone") && (picker || it!="⌨")}
+  val first=pins.filter{it in available}.ifEmpty{available.take(4)}
+  val extra=available-first.toSet()
+  return if(extra.isEmpty())first else (if(more)extra else first)+"⋯"
+ }
  fun pinned(value:String?)=value?.split(',')?.filter{it in labels}?.distinct()?.take(4)?:labels.keys.take(4)
+}
+
+/** Chỉ điều chỉnh độ phân tán trong bộ gợi ý. Không lưu lịch sử gõ. */
+class TypingCadence{
+ private var last=-1L
+ private var average=180f
+ fun factor(time:Long):Float{
+  val gap=time-last
+  average=if(last<0 || gap !in 1..750L)180f else .7f*average+.3f*gap
+  last=time
+  return (1f+(180f-average)/1500f).coerceIn(.95f,1.06f)
+ }
 }

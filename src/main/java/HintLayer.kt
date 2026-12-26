@@ -31,6 +31,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
  private val tags=mutableListOf<Tag>()
  private var items=listOf<Pair<KeyFace,String>>()
  private var last=0L
+ var shadow=false
  private var moving=true
  private var lastShow=0L
  private var armedTag:Tag?=null
@@ -58,6 +59,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
 
  /** Đặt các gợi ý mới, theo thứ tự ưu tiên. Từ đã có trên màn hình được giữ và trượt tới phím mới. */
  fun show(next:List<Pair<KeyFace,String>>){
+  if(next==items && tags.none{it.held || it.leaving})return
   items=next
   val now=android.os.SystemClock.uptimeMillis()
   val hurry=now-lastShow<130
@@ -101,11 +103,11 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    val space=t.key.tag=="Space"
    val size=if(space)minOf(16*u,rect.height()*.36f) else minOf(15*u,rect.height()*.3f)
    if(size!=t.size){t.size=size;t.sprite=null}
-   val row=items.map{it.first}.filter{it.parent===t.key.parent && it!==t.key}
    val cx=rect.exactCenterX()
    var left=max(2*u,cx-57*u);var right=min(board.width-2*u,cx+57*u)
    if(space){left=rect.left+10*u;right=rect.right-10*u}
-   else for(k in row){
+   else for((k,_) in items){
+    if(k===t.key || k.parent!==t.key.parent)continue
     val middle=(k.left+k.width/2f+(t.key.left+t.key.width/2f))/2+(t.key.parent as View).left
     if(middle<cx)left=max(left,middle+1.5f*u) else right=min(right,middle-1.5f*u)
    }
@@ -179,7 +181,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    val t=each.next()
    if(t.homeY.isNaN())continue
    if(t.wait>0f){t.wait-=dt;busy=true;continue}
-   t.show.step(if(t.leaving)0f else 1f,if(t.leaving)38f else 22f,dt)
+   t.show.step(if(t.leaving)0f else 1f,if(t.leaving)48f else 30f,dt)
    t.lift.step(if(t.held)min(1f,.35f+t.progress) else 0f,if(t.held)34f else 22f,dt)
    t.arm.bounce(if(armedTag===t)1f else 0f,if(armedTag===t)30f else 26f,if(armedTag===t).5f else .9f,dt)
    if(t.held){
@@ -194,7 +196,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
     if(t.leaving)t.y.step(t.homeY-4*u,24f,dt,.3f) else t.y.bounce(t.homeY,24f,.8f,dt,.3f)
     if(t.x.x!=t.homeX || !t.leaving && t.y.x!=t.homeY)busy=true
    }
-   if(t.leaving && t.show.x<.03f){each.remove();continue}
+   if(t.leaving && t.show.x<.06f){each.remove();continue}
    draw(c,t,t.show.x.coerceIn(0f,1f))
    if(t.leaving || t.show.x!=1f || t.lift.v!=0f || t.arm.x!=(if(armedTag===t)1f else 0f) || t.lift.x!=0f && !t.held)busy=true
   }
@@ -212,7 +214,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   }else{
    text.textSize=t.size
    val g=if(dark)0 else 255
-   text.setShadowLayer(2*u,0f,1f,Color.argb((254*alpha*alpha).toInt(),g,g,g))
+   if(shadow)text.setShadowLayer(2*u,0f,1f,Color.argb((254*alpha*alpha).toInt(),g,g,g)) else text.clearShadowLayer()
    text.color=calm;text.alpha=(255*alpha).toInt()
    c.drawText(t.word,0f,-(text.ascent()+text.descent())/2,text)
   }

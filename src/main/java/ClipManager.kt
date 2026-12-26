@@ -12,6 +12,7 @@ class ClipManager:Activity(){
  private val look by lazy{Look(this)}
  private lateinit var page:Page
  private lateinit var search:Field
+ private val filterTask=Runnable{render()}
  private val refresh:()->Unit={render()}
  override fun onCreate(state:Bundle?){
   super.onCreate(state)
@@ -24,7 +25,7 @@ class ClipManager:Activity(){
    addTextChangedListener(object:android.text.TextWatcher{
     override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
     override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
-    override fun afterTextChanged(s:android.text.Editable?){render()}
+    override fun afterTextChanged(s:android.text.Editable?){search.edit.removeCallbacks(filterTask);search.edit.postDelayed(filterTask,140)}
    })
   }
   page.pin(search)
@@ -37,7 +38,7 @@ class ClipManager:Activity(){
   store.items.find{it.id==intent.getStringExtra("id")}?.let{edit(it)}
  }
  override fun onStart(){super.onStart();store.watch(refresh);store.prune()}
- override fun onStop(){store.unwatch(refresh);super.onStop()}
+ override fun onStop(){search.edit.removeCallbacks(filterTask);store.unwatch(refresh);super.onStop()}
  private fun render(){
   val b=page.body
   b.removeAllViews()
@@ -63,10 +64,21 @@ class ClipManager:Activity(){
  private fun edit(e:Entry){
   val field=Field(look,"Nội dung","",e.text,4)
   field.edit.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-  Sheet(look,"Sửa mục đã lưu",secure=true).add(field).button("Lưu",true){
+  val sheet=Sheet(look,"Sửa mục đã lưu",secure=true).add(field)
+  sheet.button("Lưu",true){
    val value=field.text
    val wrong=when{value.isBlank()->"Hãy nhập nội dung";value.length>16000->"Dài quá 16.000 ký tự";ClipRules.sensitive(value)->"Có vẻ là mật khẩu hoặc mã nên không lưu được";else->""}
-   if(wrong.isNotEmpty()){field.error=wrong;false}else{store.edit(e.id,value);finish();true}
+   if(wrong.isNotEmpty())field.error=wrong
+   else if(field.edit.isEnabled){
+    field.edit.isEnabled=false
+    store.edit(e.id,value){ok->
+     if(!isDestroyed && !isFinishing && field.isAttachedToWindow){
+      if(ok){sheet.drop();finish()}
+      else{field.edit.isEnabled=true;field.error="Không lưu được. Nội dung sửa vẫn còn ở đây."}
+     }
+    }
+   }
+   false
   }.button("Xóa mục này"){store.remove(setOf(e.id));true}.button("Hủy").show()
  }
 }

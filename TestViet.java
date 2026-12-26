@@ -24,7 +24,7 @@ class TestViet {
     var x=l.erase(raw,shown,o,"",true);raw=x.getFirst();literal=x.getSecond();shown=raw.isEmpty()?"":literal?raw:l.show(raw,o,"",true);
     n++;if(!shown.equals(rest)){fail++;System.out.println("erase "+keys+": "+shown+" want "+rest);}
    }else{
-    String resume=literal?Viet.INSTANCE.continuePartial(shown,c,o):null;
+    String resume=literal?l.resumePartial(shown,c,o,"",true):null;
     if(resume!=null){raw=resume;literal=false;}else raw+=c;
     shown=literal?raw:l.show(raw,o,"",true);
    }
@@ -107,6 +107,7 @@ class TestViet {
   throw new IllegalArgumentException(""+c);}
  static void aims(Lexicon lex,WordModel model,Suggest s){
   var sp=new Speller(model);
+  checkPolicy(sp.getTelex().forRaw("khoon")!=null,"Telex prior");
   class Q{String at(String raw,Touches t,String... before){
    var a=ask(raw,lex.show(raw,new Options(),"",true),model,false,before);
    return s.repaired(new Ask(a.getRaw(),a.getShown(),a.getPrevious(),a.getBefore(),a.getContext(),a.getOptions(),false,false,true,false,false,"",true,true,false,false,false,model,t,sp));}}
@@ -218,6 +219,135 @@ class TestViet {
   var a=ask(raw,shown,model,true,prev.isEmpty()?new String[0]:new String[]{prev});
   var rep=sug.repaired(a);return rep==null?shown:rep;
  }
+ /** Nhãn các gợi ý, cách nhau dấu phẩy, "-" là không có. */
+ static String tips(String text,Address.Field f,List<String> known,List<String> often){
+  var s=new StringBuilder();
+  for(var t:Address.INSTANCE.find(text,f,known,often)){if(s.length()>0)s.append(',');s.append(t.getLabel());}
+  return s.length()==0?"-":s.toString();
+ }
+ static void same(String label,Object got,Object want){n++;if(!Objects.equals(got,want)){fail++;System.out.println("address "+label+" -> "+got+" want "+want);}}
+ static void addresses()throws Exception{
+  var E=Address.Field.EMAIL;var W=Address.Field.WEB;var T=Address.Field.TEXT;var none=List.<String>of();
+  String at="@gmail.com,@yahoo.com,@outlook.com,@icloud.com,@hotmail.com,@yahoo.com.vn",all=at.replace("@",""),web=".com,.vn,.com.vn,.net,.org,.edu.vn",office=".com,.vn,.com.vn,.edu.vn";
+  for(String[] t:new String[][]{{"z",at},{"demo12",at},{"mau.a+b",at},{"",  "-"},{" ","-"},{"mau@",all},{"mau@g","gmail.com"},{"mau@G","gmail.com"},{"mau@gmail",".com"},{"mau@gmail.",  "com"},{"mau@gmail.com","-"},{"mau@yahoo.com",".vn"},{"mau@yahoo.com.","vn"},
+    {"mau@yahoo.com.vn","-"},{"mau@congty",office},{"mau@congty.c",".com,.com.vn"},{"mau@congty.com","-"},{"mau@congty.vn","-"},{"mau@congty.com.","vn"},{"a@b@","-"},{"a@b@gmail","-"},{"@","-"},{"é","-"},{"-","-"},{"mau@ab..c","-"},{"a@x.com, mau@g","gmail.com"},{"zen gmail@y","yahoo.com,yahoo.com.vn"},{"a@x.com ","-"}})
+   same("E "+t[0],tips(t[0],E,none,none),t[1]);
+  for(String[] t:new String[][]{{"z","-"},{"ze",web},{"zenboard",web},{"abc.c",".com,.com.vn"},{"abc.com.","vn"},{"abc.com",".vn"},{"abc.com.v",".com.vn"},{"abc.com.vn","-"},{"abc.vn","-"},{"abc.e",".edu.vn"},{"http://abc",web},{"https://www.abc",web},{"www.abc",web},{"HTTPS://abc.c",".com,.com.vn"},
+    {"www","-"},{"www.","-"},{"http","-"},{"https:","-"},{"https://","-"},{"abc/","-"},{"abc.com/c","-"},{"abc?q","-"},{"abc#c","-"},{"cách nấu phở","-"},{"gia vang","-"},{"abc.c ","-"},{"tiếng","-"},{"192.168.1.1","-"},{"192","-"},{"docs.google.c",".com,.com.vn"},{"abc.com.c","-"},{"-a","-"},{"a..c","-"}})
+   same("W "+t[0],tips(t[0],W,none,none),t[1]);
+  for(String[] t:new String[][]{{"demo12@",all},{"gửi demo12@g","gmail.com"},{"@ten","-"},{"chào @g","-"},{"@","-"},{"Thúy@g","-"},{"www.abc",web},{"xem www.abc.c",".com,.com.vn"},{"https://abc",web},{"shopee.v",".vn"},{"Shopee.V",".vn"},{"abc.co",".com,.com.vn"},{"abc.com",".vn"},{"vào shopee.v",".vn"},
+    {"xong.","-"},{"Xong. ","-"},{"1.500","-"},{"1.5","-"},{"giá 1.500.000","-"},{"xong","-"},{"demo12","-"},{"v.v","-"},{"v.v.","-"},{"abc.com.","-"},{"xong.t","-"},{"đi.v","-"},{"...","-"},{"12.c","-"},{"tôi đi học","-"},{"a@b@g","-"},{"(mau@g","gmail.com"},{"","-"}})
+   same("T "+t[0],tips(t[0],T,none,none),t[1]);
+  // Chỉ nối phần còn thiếu: chữ đã gõ cộng phần chèn phải ra địa chỉ trọn vẹn.
+  for(String[] t:new String[][]{{"mau@g","mau@gmail.com"},{"mau@yahoo.com","mau@yahoo.com.vn"},{"mau","mau@gmail.com"}})same("add "+t[0],t[0]+Address.INSTANCE.find(t[0],E).get(0).getAdd(),t[1]);
+  same("add web","abc.com."+Address.INSTANCE.find("abc.com.",W).get(0).getAdd(),"abc.com.vn");
+  same("add text","shopee.v"+Address.INSTANCE.find("shopee.v",T).get(0).getAdd(),"shopee.vn");
+  // Sửa tên miền gõ nhầm, chỉ mời.
+  for(String[] t:new String[][]{{"mau@gmial.con","mau@gmail.com"},{"mau@gmai.com","mau@gmail.com"},{"mau@gmail.con","mau@gmail.com"},{"mau@yaho.com","mau@yahoo.com"},{"mau@hotmial.com","mau@hotmail.com"},{"mau@gmial","mau@gmail.com"},{"mau@gmaill.com","mau@gmail.com"},{"mau@outlok.com","mau@outlook.com"},{"mau@yaho.com.vn","mau@yahoo.com.vn"},{"mau@congty.con","mau@congty.com"}})
+   for(var f:List.of(E,T)){var x=Address.INSTANCE.find(t[0],f).stream().filter(a->a.getCut()>0).findFirst();same("fix "+t[0],x.isEmpty()?"-":t[0].substring(0,t[0].length()-x.get().getCut())+x.get().getAdd(),t[1]);}
+  for(var f:List.of(W,T)){var x=Address.INSTANCE.find("shopee.con",f);same("fix shopee.con",x.size()==1?x.get(0).getLabel()+x.get(0).getAdd()+x.get(0).getCut():x.toString(),".comcom3");}
+  same("fix web",tips("gogle.com",W,none,none),"google.com,.vn");
+  for(String s:"mau@ymail.com mau@mail.com mau@email.com mau@gmail.com mau@yahoo.fr mau@congty.com mau@gmail.co mau@icloud.com mau@yahoo.co.jp mau@gmx.com".split(" "))
+   same("no fix "+s,Address.INSTANCE.find(s,E).stream().anyMatch(a->a.getCut()>0),false);
+  same("gmail.co",tips("mau@gmail.co",E,none,none),"gmail.com");
+  same("fix often",tips("a@zenbaord.vn",E,none,List.of("x@zenboard.vn")),"zenboard.vn");
+  same("fix not often",tips("a@zenbaord.vn",E,List.of("x@zenboard.vn"),none),"-");
+  // Địa chỉ đã học đứng trước, không trùng đuôi có sẵn.
+  var known=List.of("thu@example.com","thu@congty.vn","an@gmail.com","shopee.vn","example.org");
+  same("own empty",tips("",E,known,none),"thu@example.com,thu@congty.vn,an@gmail.com");
+  same("own an",tips("an",E,known,none),"an@gmail.com,@yahoo.com,@outlook.com,@icloud.com,@hotmail.com,@yahoo.com.vn");
+  same("own th",tips("th",E,known,none),"thu@example.com,thu@congty.vn,@gmail.com,@yahoo.com,@outlook.com,@icloud.com");
+  same("own @",tips("bo@c",E,known,none),"congty.vn");
+  same("own text",tips("gửi thu",T,known,none),"thu@example.com,thu@congty.vn");
+  same("own text caps",tips("Thu",T,known,none),"thu@example.com,thu@congty.vn");
+  same("own text short",tips("gửi th",T,known,none),"-");
+  same("own text word",tips("gửi thú",T,known,none),"-");
+  same("own web empty",tips("",W,known,none),"shopee.vn,example.org");
+  same("own web",tips("sh",W,known,none),"shopee.vn,.com,.vn,.com.vn,.net,.org");
+  same("own web only sites",tips("th",W,known,none),web);
+  same("own done",tips("thu@example.com",E,known,none),"-");
+  // Khi nào thì ghi nhớ. "-" là không.
+  for(String[] t:new String[][]{{"E","Thu@Example.com","thu@example.com","thu@example.com"},{"E","thu@example.co","thu@example.co","-"},{"E","thu@example.c","-","-"},{"E","thu@example.","-","-"},{"E","thu@example","-","-"},{"E","thu@","-","-"},{"E","thu","-","-"},{"E","a@b@c.com","-","-"},{"E","abc.com","-","-"},
+    {"T","gửi thu@example.com","thu@example.com","thu@example.com"},{"T","gửi thu@example.com.","thu@example.com","thu@example.com"},{"T","shopee.vn","shopee.vn","shopee.vn"},{"T","xong.roi","-","-"},{"T","xong.de","-","-"},{"T","www.abc.me","abc.me","abc.me"},{"T","1.500","-","-"},{"T","@ten.com","-","-"},{"T","https://u:p@abc.vn/x?y=1","abc.vn","abc.vn"},
+    {"W","https://user:pass@shop.abc.com:8080/a/b?token=1#x","shop.abc.com","shop.abc.com"},{"W","www.abc.com.vn/tin","abc.com.vn","abc.com.vn"},{"W","abc.com?q=thu@x.com","abc.com","abc.com"},{"W","cách nấu abc.com","-","-"},{"W","node.js","-","-"},{"W","192.168.1.1","-","-"},{"W","abc.co","abc.co","-"},{"W","user:pass@abc.com","-","-"},{"W","abc","-","-"}}){
+   var f=t[0].equals("E")?E:t[0].equals("W")?W:T;
+   for(int i=0;i<2;i++){String got=Address.INSTANCE.whole(t[1],f,i==0);same("whole "+t[1]+" "+i,got==null?"-":got,t[2+i]);}}
+  same("inside",Address.INSTANCE.inside("gửi mau@ya",T)&&Address.INSTANCE.inside("www.a",T)&&!Address.INSTANCE.inside("@ten",T)&&!Address.INSTANCE.inside("xong.",T)&&!Address.INSTANCE.inside("",T)&&Address.INSTANCE.inside("abc.",W)&&!Address.INSTANCE.inside("abc",W),true);
+  same("site",Address.INSTANCE.site("shopee.vn",T)&&!Address.INSTANCE.site("xong.roi",T)&&!Address.INSTANCE.site("shopee.vn",W),true);
+  // Học, xếp hạng, giới hạn, quên, sao lưu.
+  var h=new Habits();h.address("mot@example.com");h.address("hai@example.com");h.address("hai@example.com");h.address("ba@example.com");
+  same("rank",h.addresses(),List.of("hai@example.com","ba@example.com","mot@example.com"));
+  same("reject",h.address("thu@")||h.address("a b@c.com")||h.address("Thu@x.com")||h.address(""),false);
+  var again=new Habits();again.restore(h.encode());same("reload",again.addresses(),h.addresses());
+  again.absorb(h.encode());same("absorb twice",again.encode(),h.encode());
+  h.dropAddress("hai@example.com");same("forget",h.addresses().contains("hai@example.com"),false);
+  h.address("hai@example.com");same("retype",h.addresses().get(0),"hai@example.com");
+  h.restore("");same("reset",h.addresses().isEmpty(),true);
+  var full=new Habits();full.address("giu@example.com");full.address("giu@example.com");for(int i=0;i<150;i++)full.address("u"+i+"@example.com");
+  same("limit",full.addresses().size()+full.addresses().get(0)+full.addresses().get(1),"100giu@example.comu149@example.com");
+  same("limit oldest",full.addresses().contains("u0@example.com"),false);
+  // Tên miền bị nghi sai: lần hai mới học, và dấu đó còn sau khi đọc lại tệp.
+  var odd=new Habits();odd.address("a@gmial.con");same("suspect once",odd.addresses(),List.of());
+  var odd2=new Habits();odd2.restore(odd.encode());odd2.address("a@gmial.con");same("suspect twice",odd2.addresses(),List.of("a@gmial.con"));
+  same("trusted now",tips("b@gmial.con",E,odd2.addresses(),none),"-");
+  var mine=new Habits();for(int i=0;i<3;i++)mine.address("x@zenboard.vn");mine.address("x@zenbaord.vn");same("suspect mine",mine.addresses(),List.of("x@zenboard.vn"));
+  // Tệp cũ không có địa chỉ, và tệp mới vẫn giữ nguyên phần từ đã học.
+  var old=new Habits();old.restore("đi\t5\nđi nhậu\t4\n=canva\t1");same("old file",old.addresses().isEmpty()&&old.uses("đi","nhậu")&&old.kept("canva"),true);
+  old.address("thu@example.com");var back=new Habits();back.restore(Backup.INSTANCE.unpack(Backup.INSTANCE.pack(Map.of("input",1),old.encode())).getHabits());
+  same("backup",back.addresses().equals(List.of("thu@example.com"))&&back.uses("đi","nhậu")&&back.kept("canva"),true);
+  var bad=new Habits();bad.restore(">\t3\n>khong phai\t2\n>a@b.com\tx\n>a@b.com\t-1\n>ok@example.com\t2");same("bad lines",bad.addresses(),List.of("ok@example.com"));
+  // Mọi đầu vào đều không văng, không chậm, và gợi ý luôn hợp lệ.
+  var random=new Random(79);String bits="abzEN09@@...-_/:?# \n\tđếwwwhttpcomvn";long began=System.nanoTime();String broke=null;
+  for(int i=0;i<60000 && broke==null;i++){var s=new StringBuilder();for(int j=random.nextInt(130);j>0;j--)s.append(bits.charAt(random.nextInt(bits.length())));
+   String x=s.toString();
+   for(var f:Address.Field.values())try{
+    var got=Address.INSTANCE.find(x,f,known,known);Address.INSTANCE.whole(x,f,i%2==0);Address.INSTANCE.inside(x,f);Address.INSTANCE.site(x,f);
+    if(got.size()>6)broke=x;for(var t:got)if(t.getAdd().isEmpty() || t.getCut()>x.length())broke=x;
+   }catch(Throwable e){broke=x+" "+e;}}
+  same("random",broke,null);
+  long took=(System.nanoTime()-began)/1000000;n++;if(took>15000){fail++;System.out.println("address slow "+took);}
+  same("long","-",tips("a".repeat(200),E,known,none));
+ }
+ static String quick(String text,Address.Field f,String raw,List<Snip> items,List<String> phones){
+  var s=new StringBuilder();
+  for(var t:Handy.INSTANCE.find(text,f,items,phones,raw)){if(s.length()>0)s.append('|');s.append(text,0,text.length()-t.getCut()).append(t.getAdd());}
+  return s.length()==0?"-":s.toString();
+ }
+ static void quicks()throws Exception{
+  var E=Address.Field.EMAIL;var W=Address.Field.WEB;var T=Address.Field.TEXT;var P=Address.Field.PHONE;var none=List.<String>of();
+  String home="12 Nguyễn Trãi, Hà Nội",phone="0900 000 001",bank="0011 2233 44\nNgân hàng Thử";
+  var items=List.of(new Snip("",home,"",Handy.HOME),new Snip("",phone,"sdt",Handy.PHONE),new Snip("tk",bank,"stk",""),new Snip("",  "Đường số 5","",Handy.OTHER),new Snip("mẫu","Chào bạn nhé","",""),new Snip("","mot hai","as",""));
+  // {chữ trước con trỏ, phím thô, kết quả sau khi chạm}
+  for(String[] t:new String[][]{{"stk","stk",bank},{"STK","STK",bank},{"gửi stk","stk","gửi "+bank},{"Stk","",bank},{"stka","stka","-"},{"xstk","xstk","-"},{"stk ","","-"},{"st","st","-"},{"á","as","mot hai"},{"gọi á","as","gọi mot hai"},{"sdt","sdt",phone},{"(stk","stk","("+bank},
+    {"12 nguy","nguy",home},{"12 Nguyễn","Nguyeenx",home},{"nhà 12 ng","ng","nhà "+home},{"12 ","","-"},{"12","","-"},{"12 n","n",home},{"112 ng","ng","-"},{"12 tr","tr","-"},{home,"","-"},{"duo","duo","Đường số 5"},{"đườ","dduow","Đường số 5"},{"du","du","-"},{"xduo","xduo","-"},
+    {"090","",phone},{"gọi 0900 0","","gọi "+phone},{"09","","-"},{"a090","","-"},{"0901","","-"},{"0900000001","","-"},{"chào","chaof","-"},{"cha","cha","-"},{"","","-"},{"   ","","-"},{"...","","-"}})
+   same("quick "+t[0],quick(t[0],T,t[1],items,none),t[2]);
+  var lane=List.of(new Snip("","Số 5 Ngõ 1, Làng Thử","",Handy.HOME));for(String x:new String[]{"so 5","Số 5","số 5 ngo","nhà ở số 5 n"})same("quick lane "+x,quick(x,T,"",lane,none).endsWith("Số 5 Ngõ 1, Làng Thử"),true);same("quick lane short",quick("so ",T,"",lane,none),"-");
+  same("quick email",quick("stk",E,"",items,none),bank);same("quick email line",quick("12 nguy",E,"",items,none),"-");same("quick web line",quick("duo",W,"",items,none),"-");
+  // Ô điện thoại: trống thì mời sẵn số, chèn chữ số liền nhau.
+  same("phone empty",quick("",P,"",items,List.of("0900000002","0900000001")),"0900000001|0900000002");
+  same("phone typed",quick("09000",P,"",items,List.of("0911111111")),"0900000001");same("phone done",quick("0900000001",P,"",items,none),"-");same("phone other",quick("08",P,"",items,none),"-");
+  same("phone no address",Address.INSTANCE.find("zen",P).size()+""+Address.INSTANCE.whole("a@b.com",P,true),"0null");
+  for(String[] t:new String[][]{{"0900000001","0900000001"},{"0900 000 001","0900000001"},{"+84900000001","+84900000001"},{"0900","-"},{"123456","-"},{"9704000000000000","-"},{"*101#","-"},{"0900000001,1","-"},{"","-"},{"4111 1111 1111 1111","-"},{"900000001","-"}}){
+   String got=Handy.INSTANCE.whole(t[0]);same("phone whole "+t[0],got==null?"-":got,t[1]);}
+  var h=new Habits();h.phone("0900000001");same("phone once",h.phones(),List.of());h.phone("0900000001");same("phone twice",h.phones(),List.of("0900000001"));
+  same("phone reject",h.phone("123456")||h.phone("9704000000000000")||h.phone(""),false);
+  var again=new Habits();again.restore(h.encode());same("phone reload",again.phones(),h.phones());h.dropPhone("0900000001");same("phone forget",h.phones(),List.of());
+  for(int i=10;i<60;i++){h.phone("09000000"+i);h.phone("09000000"+i);}same("phone limit",h.phones().size(),Habits.PHONES);
+  // Sao lưu: mẫu câu đi cùng, giữ nguyên xuống dòng và ký tự lạ, tệp cũ vẫn đọc được.
+  var odd=List.of(new Snip("a\tb","dòng 1\ndòng 2 \\n $1 \\ hết---","k1",""),new Snip("",home,"",Handy.HOME));
+  var words=new Habits();words.learn("đi","nhậu");
+  var pack=Backup.INSTANCE.pack(Map.of("input",1),words.encode(),odd);var read=Backup.INSTANCE.unpack(pack);
+  same("backup snips",read.getSnips(),odd);same("backup rest",read.getHabits().equals(words.encode())&&Objects.equals(read.getPrefs().get("input"),1),true);
+  same("backup old",Backup.INSTANCE.unpack("i\tinput\t1\n---\nđi\t5\n").getSnips(),List.of());
+  same("backup broken",Backup.INSTANCE.unpack("m\tsnip\nm\tsnip\tx\nm\tsnip\t\t\t\t\t\n---\n").getSnips(),List.of());
+  same("join",SnipsKt.joined(odd,odd),odd);same("join key",SnipsKt.joined(odd,List.of(new Snip("","khác","K1",""))).get(2).getKey(),"");
+  same("label",Handy.INSTANCE.label("a\n b".repeat(40)).length(),40);
+  var random=new Random(710);String bits="stk12 nguyễn090.+-\n áĐ";String broke=null;
+  for(int i=0;i<40000 && broke==null;i++){var s=new StringBuilder();for(int j=random.nextInt(130);j>0;j--)s.append(bits.charAt(random.nextInt(bits.length())));
+   String x=s.toString();for(var f:Address.Field.values())try{var got=Handy.INSTANCE.find(x,f,items,none,i%2==0?"as":"");Handy.INSTANCE.whole(x);if(got.size()>6)broke=x;for(var t:got)if(t.getCut()>x.length()||t.getAdd().isEmpty())broke=x;}catch(Throwable e){broke=x+" "+e;}}
+  same("quick random",broke,null);
+ }
  public static void main(String[] args)throws Exception{
   if(args.length>0 && args[0].equals("bench")){bench();return;}
   test(new Options(),"tieengs=tiếng Vieetj=Việt dduwowngf=đường dduowngf=đường ddawng=đăng Tooi=Tôi tieesng=tiếng nguowif=người muoons=muốn quaans=quấn gif=gì giaos=giáo hoaf=hòa thuys=thúy tuyeets=tuyết quyeens=quyến thuwowng=thương huowngs=hướng nguyeenx=nguyễn quowr=quở buowir=bưởi tuooir=tuổi laaps=lấp eu=eu vieetj=việt windows=windows password=password facebook=facebook as=á is=í of=ò ddoongj=động ddooif=đồi nguwowif=người");
@@ -289,11 +419,11 @@ class TestViet {
    catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
   });
   // Chạm lệch: giữa phím không đổi, sát mép thì theo ngữ cảnh ("khon" + g/h).
-  var prior=com.viettelex.keyboard.TelexKeyPrior.Companion.warmUp();
+  var prior=new Speller(model);
   var boxes=List.of(new com.viettelex.keyboard.KRect(0,0,34,42),new com.viettelex.keyboard.KRect(40,0,74,42));
   char[] gh={'g','h'};
   for(float x:new float[]{57f,41f}){
-   n++;int got=com.viettelex.keyboard.TouchTarget.INSTANCE.choose(new com.viettelex.keyboard.KPoint(x,21f),boxes,gh,1,prior.forRaw("khon"),com.viettelex.keyboard.TouchTarget.INSTANCE.getDEFAULT());
+   n++;int got=com.viettelex.keyboard.TouchTarget.INSTANCE.choose(new com.viettelex.keyboard.KPoint(x,21f),boxes,gh,1,prior.prior("khon"),com.viettelex.keyboard.TouchTarget.INSTANCE.getDEFAULT());
    if(got!=(x>50?1:0)){fail++;System.out.println("aim "+x+" "+got);}
   }
   // Hiển thị khi gõ: đ đứng một mình, móc gõ sau cùng, VNI.
@@ -307,6 +437,12 @@ class TestViet {
    var a=x.split(":");n++;if(!a[1].equals(full.show(a[1],new Options(),a[0]))){fail++;System.out.println(x);}
   }
   n++;if(!"được".equals(Fixes.INSTANCE.getWords().get("đwuọc")))fail++;
+  var speed=new TypingCadence();
+  n++;if(speed.factor(100)!=1f || speed.factor(160)<=1f || speed.factor(1200)!=1f || speed.factor(1700)<.95f)fail++;
+  n++;if(!InputPolicy.INSTANCE.liveCode(100,60099,0) || InputPolicy.INSTANCE.liveCode(100,60100,0) ||
+    InputPolicy.INSTANCE.liveCode(100,100,100) || InputPolicy.INSTANCE.liveCode(100,99,0))fail++;
+  n++;if(!InputPolicy.INSTANCE.tools(List.of("edit","snip","▣","⚙"),false,false,true).equals(List.of("float","⋯")))fail++;
+  n++;if(!InputPolicy.INSTANCE.pinned("✓,mic,flag,edit").equals(List.of("edit")))fail++;
   n++;if(InputPolicy.INSTANCE.offset(.3f,12)!=0f || InputPolicy.INSTANCE.offset(.3f,30)!=.12f)fail++;
   n++;if(!InputPolicy.INSTANCE.protectedName("Laanh","anh") || !InputPolicy.INSTANCE.protectedName("iPhone",""))fail++;
   n++;if(InputPolicy.INSTANCE.eraseLength("Tôi đang đi a",1)!=1 || InputPolicy.INSTANCE.eraseLength("đi a",0)!=0)fail++;
@@ -356,6 +492,13 @@ class TestViet {
   }
   n++;
   if(rules.sensitive("Xin chào Việt Nam"))fail++;
+  for(String url:List.of("https://example.org/?token=demo","https://example.org/#id_token=demo","https://user:demo@example.org","https://example.org/reset-password/demo","https://example.org/?code=demo"))
+   checkPolicy(rules.sensitive(url)&&rules.clip(url,1L,true,true)==null,"private link");
+  checkPolicy(!Fixes.INSTANCE.getWords().containsKey("củng") && Fixes.INSTANCE.phrase("củng","cố")==null,"củng cố");
+  for(String pair:List.of("Củng không=Cũng không","Hổ trợ=Hỗ trợ","trã lời=trả lời","chuyễn khoản=chuyển khoản","gữi lại=gửi lại")){
+   var part=pair.split("[ =]");var answer=Fixes.INSTANCE.phrase(part[0],part[1]);
+   checkPolicy(answer!=null && (answer.getFirst()+" "+answer.getSecond()).equals(pair.split("=")[1]),pair);
+  }
   // Dấu gõ ở bất kỳ chỗ nào trong từ, và tự thêm dấu mũ khi vần bắt buộc có.
   test(new Options(),"doio=dôi dieue=diêu dieueds=điếu loixo=lỗi thaysa=thấy quayaf=quầy khoio=khôi downgd=đơng vietj=việt nguyenx=nguyễn benhj=bệnh luanj=luận hieuer=hiểu dduocjw=được duowcjd=được dduocwj=được dduowcj=được");
   for(String x:"last|người|lát there|có|thể last|first|last there|is|there".split(" ")){
@@ -445,6 +588,42 @@ class TestViet {
    n++;var f=Faces.INSTANCE.find(t[0]);if(f==null || !f.getFirst().equals(t[1]) || !f.getSecond().get(0).equals(t[2])){fail++;System.out.println("face "+t[0]+" "+f);}
   }
   for(String t:new String[]{"","http://","12:30",":(( ","10:D","(a)","10:3","f(x)","ví dụ:","a-b-","số 3","Dv","1)",":)) "}){n++;if(Faces.INSTANCE.find(t)!=null){fail++;System.out.println("not face "+t);}}
+  // Tính nhanh: {chữ trước con trỏ, kết quả}. "-" là không được hiện gì.
+  for(String x:("250*4=|1.000;250k x 3 =|750k;1.500.000/3=|500.000;15% của 200k=|30k;15% x 200=|30;10/4=|2,5;10/3=|3,3333;1,5*2=|3;1.5*2=|3;(2+3)*4=|20;2+3*4=|14;-5+3=|-2;2*-3=|-6;3-10=|-7;"
+   +"1tr+500k=|1,5tr;1 triệu + 500k=|1,5 triệu;250k/50k=|5;250k:2=|125k;100÷8=|12,5;100×3=|300;Tổng: 250*4=|1.000;tiền là 250k*4 =|1.000k;mua 3 250*4=|-;- 250*4=|1.000;0,1+0,2=|0,3;"
+   +"999999999999999*999=|998.999.999.999.999.001;5-5=|0;1.000.000-1=|999.999;12:30=|0,4;25/12=|2,0833;0.125*8=|1;250K x 2=|500K;Xin chào 2x3=|6;"
+   +"250*4|-;5=|-;=|-;|-;5/0=|-;5/(3-3)=|-;250k+50=|-;1,500*2=|-;0987654321+1=|-;abc=|-;a=|-;f(x)=|-;x=|-;2+=|-;(2+3=|-;2+3)=|-;5k*3k=|-;2+3=5+4=|-;y-5+3=|-;a - 5+3=|-;25/12|-;12:30|-;"
+   +"0912 345 678=|-;1..2+3=|-;1.50.0+1=|-;((((((((((=|-;250km*2=|-;3 x 4x=|-;==|-;a*b=|-;100-10%=|-;50%=|-").split(";")){
+   String[] t=x.split("\\|",-1);n++;String got=Calc.INSTANCE.find(t[0],false);if(!(got==null?"-":got).equals(t[1])){fail++;System.out.println("calc "+t[0]+" "+got);}}
+  addresses();quicks();
+  {
+   // Chuỗi ngẫu nhiên: không văng, không chậm.
+   var random=new Random(75);String bits="0123456789.,+-*x×/÷:()%k tr=củatriệu\n";long began=System.nanoTime();
+   for(int i=0;i<60000;i++){var s=new StringBuilder();for(int j=random.nextInt(80);j>0;j--)s.append(bits.charAt(random.nextInt(bits.length())));s.append('=');
+    try{Calc.INSTANCE.find(s.toString(),i%2==0);}catch(Throwable e){fail++;System.out.println("calc crash "+s+" "+e);break;}}
+   n++;long took=(System.nanoTime()-began)/1000000;if(took>8000){fail++;System.out.println("calc slow "+took);}
+   n++;if(Calc.INSTANCE.find("1+".repeat(40)+"1=",false)!=null){fail++;System.out.println("calc long");}
+   n++;if(Calc.INSTANCE.find("5+3=",true)!=null){fail++;System.out.println("calc cut");}
+  }
+  // Emoji theo từ: {các từ cuối câu, đã gõ xong chữ cuối chưa, emoji đầu}.
+  for(String x:"sinh nhật|0|🎂;chúc mừng sinh nhật|0|🎂;cà phê|0|☕;uống cà phê|1|☕;buồn|0|😢;cảm ơn|1|🙏;Sinh Nhật|1|🎂;hoa|0|-;hoa|1|🌹;hòa|1|-;mua|1|-;mưa|0|🌧️;ma|0|-;ma|1|-;mà|1|-;sinh|1|-;nhật|1|-;tau hoa|0|-;tàu hoả|1|🚆;gia đình|1|👨‍👩‍👧;việt nam|1|🇻🇳;không đồng ý|1|👎;anh em buồn ngủ|1|🥱;xe|1|-".split(";")){
+   String[] t=x.split("\\|");n++;var got=WordIcons.INSTANCE.find(Arrays.asList(t[0].split(" ")),t[1].equals("1"));if(!(got.isEmpty()?"-":got.get(0)).equals(t[2])){fail++;System.out.println("icon "+x+" "+got);}}
+  n++;if(WordIcons.INSTANCE.getSize()<120 || WordIcons.INSTANCE.getSize()>200){fail++;System.out.println("icon count "+WordIcons.INSTANCE.getSize());}
+  for(var e:WordIcons.INSTANCE.all().entrySet()){n++;if(e.getValue().size()!=2){fail++;System.out.println("icon pair "+e);}}
+  // Câu đang gõ và lúc nên mời thêm dấu.
+  for(String[] t:new String[][]{{"Chào em. toi nay di ","toi nay di "},{"toi nay di","toi nay di"},{"gia 1.500 dong","gia 1.500 dong"},{"di khong?","di khong?"},{"di khong? ",""},{"a\nmai di hoc","mai di hoc"},{"  mai di","mai di"},{"thôi... mai di","mai di"}}){
+   n++;var got=Phrase.INSTANCE.last(t[0],false);if(!got.equals(t[1])){fail++;System.out.println("phrase "+t[0]+" ["+got+"]");}}
+  n++;if(!Phrase.INSTANCE.last("bcd mai di hoc",true).equals("mai di hoc")){fail++;System.out.println("phrase cut");}
+  kotlin.jvm.functions.Function1<String,Boolean> viet=w->!model.same(w).isEmpty() || w.length()==1;
+  var restore=new Restore(model);
+  for(String x:"toi nay di|1;toi nay|0;tối nay đi ăn|0;toi nay di an không|1;let us meet tomorrow please|0;the quick brown fox|0;chieu nay hop luc 3 gio|1".split(";")){
+   String[] t=x.split("\\|");n++;if((restore.bare(t[0],3) && Phrase.INSTANCE.viet(t[0],viet))!=t[1].equals("1")){fail++;System.out.println("bare "+x);}}
+  for(String[] t:new String[][]{{"toi nay di an khong","tối nay đi ăn không"},{"MAI DI LAM","MAI ĐI LÀM"},{"mai 8h gap o quan ca phe www.abc.vn nhe ban@gmail.com","mai 8h gặp ở quán cà phê www.abc.vn nhé ban@gmail.com"},
+    {"ok shop oi con hang ko","ok shop ơi còn hàng ko"},{"hôm nay troi dep qua","hôm nay trời đẹp quá"},{"xin chào","-"},{"","-"},{"   ","-"},{"me oi con ve toi noi roi a","mẹ ơi con về tôi nói rồi à"},{"🙂 vui qua di","🙂 vui quá đi"}}){
+   n++;String got=restore.line(t[0]);if(!(got==null?"-":got).equals(t[1])){fail++;System.out.println("restore "+t[0]+" -> "+got);}}
+  // Dù chọn từ nào cũng chỉ được đổi dấu: bỏ dấu đi phải ra đúng bản gốc.
+  for(String s:new String[]{"Hom nay TROI dep qua, minh di choi nhe! @an_nguyen http://a.vn/hoc 3kg","mai  gap\tnhau o quan ca phe Nguyen Du\nroi ve"}){
+   n++;String got=restore.line(s);if(got==null || !Marks.INSTANCE.plain(got).equals(s)){fail++;System.out.println("restore keep "+s+" -> "+got);}}
   // {màn rộng, nổi, bố cục, một tay, phần trăm mong đợi}: 2 lệch trái, 3 lệch phải.
   for(int[] t:new int[][]{{0,0,0,0,0},{0,0,1,0,0},{0,0,2,0,-20},{0,0,3,0,20},{0,0,0,1,-22},{0,0,0,2,22},{0,0,2,1,-22},{0,0,3,1,-22},{0,0,2,2,22},
     {1,0,0,0,0},{1,0,2,0,-20},{1,0,3,0,20},{1,0,0,1,0},{1,0,3,1,20},{0,1,1,1,0},{0,1,1,2,0},{0,1,2,0,0}}){

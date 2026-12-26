@@ -295,6 +295,14 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
   val typed=Viet.keys(rest,opt)
   return if(typed!=null && show(typed,opt,previous,strict)==rest)typed to false else rest to true
  }
+ /** Kiểm tra bằng cùng ngữ cảnh và chế độ chính tả với ô nhập. */
+ fun resumePartial(prefix:String,key:Char,opt:Options,previous:String,strict:Boolean):String?{
+  val keys=Viet.continuePartial(prefix,key,opt)?:return null
+  val candidate=show(keys,opt,previous,strict)
+  val appended=key.isLetter() && (opt.vni || key.lowercaseChar() !in "zsfrxj")
+  val expected=Marks.plain(prefix)+(if(appended)key.toString() else "")
+  return keys.takeIf{Marks.plain(candidate)==expected}
+ }
  /** Chữ hiển thị khi đang gõ. */
  @JvmOverloads fun show(raw:String,opt:Options,previous:String="",strict:Boolean=true):String{
   if(!opt.vni && opt.english && raw.lowercase() in setOf("last","this","has","there","how") &&

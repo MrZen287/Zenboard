@@ -17,6 +17,10 @@ class Habits {
  private val kept=LinkedHashSet<String>()
  /** Chữ gõ sai hoặc viết tắt, và chữ người dùng đã đổi nó thành. */
  private val fixes=LinkedHashMap<String,LinkedHashMap<String,Int>>()
+ /** Email và tên miền đã gõ trọn, kèm số lần dùng. Mới dùng nằm cuối, nên không cần lưu giờ giấc. */
+ private val book=LinkedHashMap<String,Int>()
+ /** Số điện thoại gõ đủ trong ô điện thoại, kèm số lần. */
+ private val phones=LinkedHashMap<String,Int>()
  private var size=0
  /** Vài trăm từ vừa gõ, chỉ nằm trong bộ nhớ: đang nói chuyện gì thì từ của chuyện đó dễ gặp lại. */
  private val lately=ArrayDeque<String>()
@@ -36,6 +40,11 @@ class Habits {
   private const val BAR="#"
   private const val FIX="~"
   private const val FIXES=600
+  private const val BOOK=">"
+  const val PLACES=100
+  private const val PHONE="+"
+  const val PHONES=20
+  const val OFTEN=3
   /** Đổi giống nhau chừng này lần thì lần sau tự đổi. */
   private const val SURE=2
   /** Sau chừng này từ thì một lần gõ cũ còn nặng một nửa. */
@@ -146,6 +155,29 @@ class Habits {
  }
  fun keep(word:String){if(valid.matches(word.lowercase())){kept.add(word.lowercase());if(kept.size>800)kept.remove(kept.first());unfix(word)}}
  fun kept(word:String)=word.lowercase() in kept
+ /** Nhớ thêm một lần dùng địa chỉ. Đầy thì bỏ cái ít dùng nhất, trong số đó bỏ cái lâu không dùng. */
+ fun address(a:String):Boolean{
+  if(!Address.valid(a))return false
+  // Tên miền trông như gõ nhầm: lần đầu chỉ ghi dấu 0, gõ y hệt lần nữa mới tính là đã học.
+  val n=book.remove(a)
+  book[a]=if(n==null && Address.suspect(a,often()))0 else ((n?:0)+1).coerceAtMost(9999)
+  if(book.size>PLACES)book.entries.filter{it.key!=a}.minByOrNull{it.value}?.let{book.remove(it.key)}
+  return true
+ }
+ fun dropAddress(a:String)=book.remove(a)!=null
+ /** Dùng nhiều đứng trước, bằng nhau thì mới dùng đứng trước. */
+ fun addresses()=book.entries.filter{it.value>0}.map{it.key to it.value}.asReversed().sortedByDescending{it.second}.map{it.first}
+ fun phone(n:String):Boolean{
+  if(!Handy.valid(n))return false
+  phones[n]=((phones.remove(n)?:0)+1).coerceAtMost(9999)
+  if(phones.size>PHONES)phones.entries.filter{it.key!=n}.minByOrNull{it.value}?.let{phones.remove(it.key)}
+  return true
+ }
+ fun dropPhone(n:String)=phones.remove(n)!=null
+ /** Chỉ những số đã gõ từ hai lần trở lên. */
+ fun phones()=phones.entries.filter{it.value>=2}.map{it.key to it.value}.asReversed().sortedByDescending{it.second}.map{it.first}
+ /** Địa chỉ dùng đủ nhiều để lấy tên miền làm chuẩn khi bắt lỗi gõ. */
+ fun often()=addresses().filter{(book[it]?:0)>=OFTEN}
  fun encode()=copy().encode()
  /** Bản chép nhanh của mọi dữ liệu. Chép thì phải khóa, còn đổi ra chữ (chậm hơn nhiều) làm sau khi đã mở khóa. */
  fun copy():Copy{
@@ -153,12 +185,14 @@ class Habits {
   val froms=arrayOfNulls<String>(all);val words=arrayOfNulls<String>(all);val counts=DoubleArray(all)
   var i=0
   for((k,node) in nodes)for((w,c) in node.next){froms[i]=k;words[i]=w;counts[i]=c.n/unit;i++}
-  return Copy(bar,kept.toList(),fixes.map{(a,row)->a to row.toList()},froms,words,counts,i)
+  return Copy(bar,book.entries.map{it.key to it.value},phones.entries.map{it.key to it.value},kept.toList(),fixes.map{(a,row)->a to row.toList()},froms,words,counts,i)
  }
- class Copy internal constructor(private val bar:Double,private val kept:List<String>,private val fixes:List<Pair<String,List<Pair<String,Int>>>>,
+ class Copy internal constructor(private val bar:Double,private val book:List<Pair<String,Int>>,private val phones:List<Pair<String,Int>>,private val kept:List<String>,private val fixes:List<Pair<String,List<Pair<String,Int>>>>,
   private val froms:Array<String?>,private val words:Array<String?>,private val counts:DoubleArray,private val n:Int){
   fun encode()=buildString(n*18+64){
    append(BAR).append('\t').append("%.3f".format(java.util.Locale.ROOT,bar)).append('\n')
+   for((a,n) in book)append(BOOK).append(a).append('\t').append(if(n==0)"0.5" else n.toString()).append('\n')
+   for((a,n) in phones)append(PHONE).append(a).append('\t').append(n).append('\n')
    kept.forEach{append(KEPT).append(it).append("\t1\n")}
    for((a,row) in fixes)for((b,n) in row)append(FIX).append(a).append('=').append(b).append('\t').append(n).append('\n')
    for(i in 0 until n){
@@ -180,7 +214,7 @@ class Habits {
  fun quick()=Quick(kept.toHashSet(),fixes.keys.associateWith{fix(it,false)!! to (fix(it,true)!=null)})
  /** Đọc được cả tệp của các bản trước (mỗi dòng là từ hoặc cặp từ kèm số lần). */
  fun restore(data:String){
-  nodes.clear();kept.clear();fixes.clear();lately.clear();fresh.clear();size=0;unit=1.0;bar=START
+  nodes.clear();kept.clear();fixes.clear();book.clear();phones.clear();lately.clear();fresh.clear();size=0;unit=1.0;bar=START
   absorb(data)
  }
  /** Cộng thêm dữ liệu từ bản sao lưu vào những gì đang có. */
@@ -189,6 +223,16 @@ class Habits {
    val n=line.substringAfter('\t',"").toDoubleOrNull()?.takeIf{it>0 && it<1e6}?:continue
    val key=line.substringBefore('\t')
    if(key==BAR){bar=n.coerceIn(FLOOR,.7);continue}
+   if(key.startsWith(BOOK)){
+    val a=key.drop(1)
+    if(Address.valid(a) && (a in book || book.size<PLACES))book.merge(a,n.toInt().coerceIn(0,9999),::maxOf)
+    continue
+   }
+   if(key.startsWith(PHONE)){
+    val a=key.drop(1)
+    if(Handy.valid(a) && (a in phones || phones.size<PHONES))phones.merge(a,n.toInt().coerceIn(1,9999),::maxOf)
+    continue
+   }
    if(key.startsWith(KEPT)){keep(key.drop(1));continue}
    if(key.startsWith(FIX)){
     val a=key.drop(1).substringBefore('=');val b=key.substringAfter('=',"")

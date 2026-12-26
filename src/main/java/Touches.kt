@@ -45,16 +45,23 @@ class Speller(private val model:WordModel){
  private val forms:Array<Forms?>
  /** Đoán phím chữ cho VNI: chữ không dấu theo độ thông dụng. */
  val plain:TelexKeyPrior
+ val telex:TelexKeyPrior
+ fun prior(raw:String)=telex.forRaw(raw)?:plain.forRaw(raw)
  init{
   val lists=Array(LONG+2){ArrayList<Triple<Int,String,Float>>()}
   val b=KeyTrie.Builder()
+  val strokes=KeyTrie.Builder()
   words.forEachIndexed{i,w->
-   for((k,s) in TelexSpell.variants(w).orEmpty())if(k.length<lists.size)lists[k.length].add(Triple(i,k,ln(s)))
+   for((k,s) in TelexSpell.variants(w).orEmpty())if(k.length<lists.size){
+    lists[k.length].add(Triple(i,k,ln(s)))
+    strokes.add(k,counts[i].toFloat()*s)
+   }
    b.add(Marks.plain(w),counts[i].toFloat())
   }
   forms=Array(lists.size){n->lists[n].takeIf{it.isNotEmpty()}?.let{l->
    Forms(l.size,IntArray(l.size){l[it].first},ByteArray(l.size*n){(l[it/n].second[it%n]-'a').toByte()},FloatArray(l.size){l[it].third})}}
   plain=TelexKeyPrior(b.build())
+  telex=TelexKeyPrior(strokes.build())
  }
  /**
   * Từ hợp với các lần chạm và hai từ đứng trước hơn hẳn chữ đang hiện, hoặc null để giữ nguyên.

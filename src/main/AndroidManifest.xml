@@ -2,7 +2,7 @@
 <uses-permission android:name="android.permission.VIBRATE"/>
 <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 <uses-feature android:name="android.hardware.microphone" android:required="false"/>
-<queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
+<queries><intent><action android:name="android.speech.RecognitionService"/></intent><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
 <application android:label="${imeName}" android:icon="@mipmap/ic_app" android:allowBackup="false" android:theme="@style/App">
 <activity android:name=".Settings" android:configChanges="screenSize|smallestScreenSize|orientation|screenLayout|keyboardHidden" android:exported="true" android:windowSoftInputMode="adjustResize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

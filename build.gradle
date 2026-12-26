@@ -4,12 +4,13 @@ android {
  compileSdk 36
  defaultConfig {
     def preview = project.hasProperty('previewIme')
-    if (project.hasProperty('sideTest')) applicationIdSuffix '.trial'
+    if (project.hasProperty('dynamicTest')) applicationIdSuffix '.dynamic'
+    else if (project.hasProperty('sideTest')) applicationIdSuffix '.trial'
     else if (preview) applicationIdSuffix '.preview'
-    manifestPlaceholders = [imeName: project.hasProperty('sideTest') ? 'Zenboard Test' : 'Zenboard']
+    manifestPlaceholders = [imeName: project.hasProperty('dynamicTest') ? 'Zenboard Dynamic' : project.hasProperty('sideTest') ? 'Zenboard Test' : 'Zenboard']
  }
- defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 25; versionName '0.7.4' }
- // The existing preview channel must retain its signing identity.
+ defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 31; versionName '0.7.10' }
+ // Mọi bản cài được đều ký bằng một khóa phát hành, đọc từ biến môi trường ngoài mã nguồn.
  signingConfigs {
     if (System.getenv('ZEN_STORE')) {
        production {
@@ -21,9 +22,9 @@ android {
     }
  }
  buildTypes {
+    debug { signingConfig System.getenv('ZEN_STORE') ? signingConfigs.production : null }
     release {
-       if (project.hasProperty('previewIme') && project.hasProperty('legacyPreviewSigning')) signingConfig signingConfigs.debug
-       else if (System.getenv('ZEN_STORE')) signingConfig signingConfigs.production
+       signingConfig System.getenv('ZEN_STORE') ? signingConfigs.production : null
        minifyEnabled false
     }
  }
@@ -45,4 +46,26 @@ tasks.register('benchViet', JavaExec) {
     jvmArgs '-Dfile.encoding=UTF-8'
     mainClass = 'TestViet.java'
     args 'bench'
+}
+
+// SHA-256 của chứng chỉ phát hành. Khác khóa thì Android không cho cài đè lên bản cũ.
+def zenCert = '4cfda84881c3dd017d2a1beef7a725dd7c845258cc5b824e2d19225257fa9103'
+gradle.taskGraph.whenReady { graph ->
+    if (!System.getenv('ZEN_STORE') && !project.hasProperty('unsigned') && graph.allTasks.any { it.name in ['packageDebug', 'packageRelease'] })
+        throw new GradleException('Thiếu khóa ký phát hành (ZEN_STORE). Không ký bằng khóa debug. Chỉ kiểm biên dịch thì thêm -Punsigned.')
+}
+['Debug', 'Release'].each { kind ->
+    tasks.matching { it.name == "assemble$kind" }.configureEach {
+        doLast {
+            if (!System.getenv('ZEN_STORE')) return
+            def apks = fileTree(layout.buildDirectory.dir("outputs/apk/${kind.toLowerCase()}")).matching { include '*.apk' }.files.findAll { !it.name.contains('unsigned') }
+            if (apks.isEmpty()) throw new GradleException('Không thấy APK đã ký')
+            apks.each { apk ->
+                def result = new com.android.apksig.ApkVerifier.Builder(apk).build().verify()
+                def got = result.signerCertificates.collect { java.security.MessageDigest.getInstance('SHA-256').digest(it.encoded).encodeHex().toString() }
+                if (!result.verified || got != [zenCert]) throw new GradleException("Sai khóa ký: ${apk.name} có chứng chỉ $got")
+                println "Đúng khóa ký phát hành: ${apk.name}"
+            }
+        }
+    }
 }

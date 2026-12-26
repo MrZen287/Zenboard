@@ -15,7 +15,7 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
   strokeJoin=Paint.Join.ROUND;strokeCap=Paint.Cap.ROUND
  }
  private val path=Path()
- private val tool=symbol in listOf("✓","▣","⚙","⋯","mic","edit","snip","float","flag")
+ private val tool=symbol in listOf("✓","▣","⚙","⋯","mic","edit","snip","float","flag","tone")
  /** Kiểu hiệu ứng khi bấm, xem [PressLayer]. */
  var press=0
  /** Phím chỉ có một nền đặc và chữ thì làm mờ thẳng từng nét, khỏi dựng lớp vẽ phụ mỗi khung hình. */
@@ -42,10 +42,10 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
    // Nảy: phồng lên khi chạm, thả ra thì bật về quá đà một chút.
    PressLayer.BOUNCE->a.scaleX(if(down)1.14f else 1f).scaleY(if(down)1.14f else 1f).alpha(1f).setDuration(if(down)50L else 260L)
     .setInterpolator(if(down)ease else over).start()
-   PressLayer.SINK->a.translationY(if(down)resources.displayMetrics.density*4 else 0f).alpha(if(down).85f else 1f).setDuration(if(down)35L else 160L).setInterpolator(if(down)ease else settle).start()
-   PressLayer.DIP->a.scaleX(if(down).94f else 1f).scaleY(if(down).94f else 1f).alpha(if(down).78f else 1f).setDuration(if(down)35L else 160L).setInterpolator(if(down)ease else settle).start()
+   PressLayer.SINK->a.translationY(if(down)resources.displayMetrics.density*4 else 0f).alpha(if(down).85f else 1f).setDuration(if(down)35L else 110L).setInterpolator(if(down)ease else settle).start()
+   PressLayer.DIP->a.scaleX(if(down).94f else 1f).scaleY(if(down).94f else 1f).alpha(if(down).78f else 1f).setDuration(if(down)35L else 110L).setInterpolator(if(down)ease else settle).start()
    // Các hiệu ứng còn lại nằm trên lớp phủ, phím chỉ mờ nhẹ.
-   else->a.alpha(if(down).82f else 1f).setDuration(if(down)40L else 120L).setInterpolator(ease).start()
+   else->a.alpha(if(down).82f else 1f).setDuration(if(down)32L else 90L).setInterpolator(ease).start()
   }
  }
  /** Quầng sáng hoặc tối quanh chữ khi nền là ảnh, 0 là không có. */
@@ -67,6 +67,10 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
  var label=""
   set(value){field=value;contentDescription=value}
  override fun onDraw(c:Canvas){
+  if(symbol=="close"){
+   drawClose(c,ink,scrollX+width/2f,scrollY+height/2f,minOf(15f*resources.displayMetrics.density,width*.44f,height*.44f),darkMode,if(isPressed)1f else 0f)
+   return
+  }
   if(symbol.isEmpty()){
    super.onDraw(c)
    if(legend.isNotEmpty() && prediction.isEmpty()){
@@ -148,6 +152,8 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
     path.reset();path.moveTo(-6f,-9.5f);path.lineTo(6f,-9.5f);path.lineTo(6f,9.5f);path.lineTo(0f,5f);path.lineTo(-6f,9.5f);path.close();c.drawPath(path,ink)
     line(-2.5f,-4f,2.5f,-4f);line(-2.5f,0f,2.5f,0f)
    }
+   // Chữ a có dấu mũ và dấu sắc.
+   "tone"->{c.drawCircle(-1.2f,4.6f,4.6f,ink);line(3.4f,0f,3.4f,9.4f);line(-5f,-3.6f,-1.2f,-6.8f,2.6f,-3.6f);line(3.4f,-7.4f,6.6f,-10.6f)}
    "float"->{c.drawRoundRect(-10f,-8f,10f,8f,2.6f,2.6f,ink);ink.style=Paint.Style.FILL;c.drawRoundRect(-1f,0f,7.5f,5.5f,1.6f,1.6f,ink)}
    "flag"->{line(-6f,10f,-6f,-9f);path.reset();path.moveTo(-6f,-8.5f);path.quadTo(-1f,-11.5f,2f,-8.5f);path.quadTo(5f,-6f,8f,-8f);path.lineTo(8f,1f);path.quadTo(5f,3f,2f,1f);path.quadTo(-1f,-2f,-6f,1f);c.drawPath(path,ink)}
    "⋯"->{ink.style=Paint.Style.FILL;for(i in -1..1)c.drawCircle(i*6.5f,0f,1.65f,ink)}

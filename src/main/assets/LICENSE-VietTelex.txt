@@ -21,7 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----
-LabanSung dùng lại từ VietTelex (https://github.com/ptrinh/VietTelex): bộ xử lý Telex (viettelex/core), chọn phím theo ngữ cảnh khi chạm lệch
-(keyprior.bin) và dữ liệu emoji (emoji.bin). Các tệp mã nằm trong thư mục viettelex, một số đã được lược bớt.
+Zenboard dùng lại từ VietTelex (https://github.com/ptrinh/VietTelex): bộ xử lý Telex (viettelex/core), chọn phím theo ngữ cảnh khi chạm lệch
+(bảng phím được tính lại từ dữ liệu Zenboard) và dữ liệu emoji (emoji.bin). Các tệp mã nằm trong thư mục viettelex, một số đã được lược bớt.
 Nguồn dữ liệu: xem docs/DATA-SOURCES.md của VietTelex.
 emoji.bin: Unicode emoji-test và CLDR (Unicode License v3, https://www.unicode.org/license.txt).

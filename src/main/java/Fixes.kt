@@ -3,9 +3,11 @@ package vn.labansung
 /** Lỗi hay gặp, đã biết chắc cách viết đúng. */
 object Fixes {
  val words=mapOf("đwuọc" to "được","khôgn" to "không","khongg" to "không","khogn" to "không","khoongg" to "không","ngừoi" to "người","ngườii" to "người","đựoc" to "được","dcọ" to "đọc","đươc" to "được","đượcc" to "được","tiếgn" to "tiếng","viêt" to "việt","chàoò" to "chào","thnaks" to "thanks","teh" to "the","adn" to "and",
-  "nghành" to "ngành","ngiệp" to "nghiệp","ngĩ" to "nghĩ","ngỉ" to "nghỉ","sẳn" to "sẵn","củng" to "cũng","nhửng" to "những")
+  "nghành" to "ngành","ngiệp" to "nghiệp","ngĩ" to "nghĩ","ngỉ" to "nghỉ","sẳn" to "sẵn","nhửng" to "những")
  // Cụm sai = cụm đúng. Chỉ gồm cụm mà cách viết sai không có nghĩa khác.
  private val phrases="""
+củng không=cũng không;củng vậy=cũng vậy;củng được=cũng được;củng có=cũng có;củng muốn=cũng muốn;củng như=cũng như
+hổ trợ=hỗ trợ;trã lời=trả lời;gữi lại=gửi lại;chuyễn khoản=chuyển khoản;đăng kýy=đăng ký;ngày maii=ngày mai
 đới với=đối với;bổ xung=bổ sung;bổ xum=bổ sung;chia sẽ=chia sẻ;sữ dụng=sử dụng;xử dụng=sử dụng;xữ lý=xử lý;sử lý=xử lý;xữ lí=xử lí;sử lí=xử lí
 suất sắc=xuất sắc;xuất xắc=xuất sắc;suất xắc=xuất sắc;năng xuất=năng suất;sơ xuất=sơ suất;xác xuất=xác suất;sản suất=sản xuất;đề suất=đề xuất
 suất hiện=xuất hiện;suất phát=xuất phát;lãi xuất=lãi suất;công xuất=công suất;hiệu xuất=hiệu suất;tần xuất=tần suất;áp xuất=áp suất
@@ -19,7 +21,7 @@ thiếu xót=thiếu sót;sai xót=sai sót;sa sỉ=xa xỉ;xa sút=sa sút;chau
 thăm quan=tham quan;bất trấp=bất chấp;chín mùi=chín muồi;quyển rũ=quyến rũ;lãng mạng=lãng mạn;mãi mê=mải mê;mãi miết=mải miết;rãnh rỗi=rảnh rỗi;rỏ ràng=rõ ràng
 giãi quyết=giải quyết;giãi thích=giải thích;giãi pháp=giải pháp;thư giản=thư giãn;đơn giãn=đơn giản;hổ trợ=hỗ trợ;đảm bão=đảm bảo;bão vệ=bảo vệ;trãi nghiệm=trải nghiệm;trãi qua=trải qua
 cởi mỡ=cởi mở;mỡ cửa=mở cửa;mỡ rộng=mở rộng;bửa ăn=bữa ăn;bửa sáng=bữa sáng;bửa trưa=bữa trưa;bửa tối=bữa tối;lần nửa=lần nữa;mủi tên=mũi tên;nhân nghỉa=nhân nghĩa
-cũ hành=củ hành;củ kỹ=cũ kỹ;bạn củ=bạn cũ;ngày củ=ngày cũ;kết qủa=kết quả;trể giờ=trễ giờ;trể hẹn=trễ hẹn;đi trể=đi trễ;nghỉ gì=nghĩ gì;nghỉ rằng=nghĩ rằng;tôi nghỉ là=tôi nghĩ là
+cũ hành=củ hành;củ kỹ=cũ kỹ;bạn củ=bạn cũ;ngày củ=ngày cũ;kết qủa=kết quả;trể giờ=trễ giờ;trể hẹn=trễ hẹn;đi trể=đi trễ;nghỉ gì=nghĩ gì;nghỉ rằng=nghĩ rằng
 vổ tay=vỗ tay;lổi lầm=lỗi lầm;xin lổi=xin lỗi;bị lổi=bị lỗi;ngôn ngử=ngôn ngữ;chử viết=chữ viết;đầy đũ=đầy đủ;cẫn thận=cẩn thận;ngưởng mộ=ngưỡng mộ;vỉ đại=vĩ đại;sỉ quan=sĩ quan;bác sỉ=bác sĩ;ca sỉ=ca sĩ
 """.split(';','\n').map{it.trim()}.filter{it.count{c->c==' '}==2}.associate{it.substringBefore('=') to it.substringAfter('=')}
  // Viết tắt khi nhắn tin: chỉ gợi ý trên phím cách, không tự thay.

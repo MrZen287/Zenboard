@@ -24,13 +24,10 @@ jobs:
         with:
           gradle-version: 9.6.0
       - name: Kiểm thử và đo gợi ý
-        run: gradle --no-daemon testViet benchViet
-      - name: Build bản thử cài song song
-        run: gradle --no-daemon assembleDebug -PsideTest
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Zenboard-Test
-          path: build/outputs/apk/debug/*.apk
+        run: node too/tables.cjs --check && gradle --no-daemon testViet benchViet
+      # Không ký và không lưu APK: mỗi máy chạy có khóa debug riêng, ký ở đây thì không cài đè được.
+      - name: Biên dịch bản thử, không ký
+        run: gradle --no-daemon assembleDebug -PsideTest -Punsigned
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -64,6 +61,7 @@ jobs:
           ZEN_KEY_PASSWORD: ${{ secrets.ZEN_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          node too/tables.cjs --check
           gradle --no-daemon testViet assembleRelease
           v=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" build.gradle)
           apk=$(ls build/outputs/apk/release/*.apk | head -1)
@@ -89,4 +87,4 @@ jobs:
           else
             gh release create "$tag" --latest --verify-tag --title "Zenboard $VERSION" --notes-file GHI-CHU-PHAT-HANH.md
           fi
-          gh release upload "$tag" "out/Zenboard-$VERSION.apk" out/SHA256SUMS.txt --clobber
+          gh release upload "$tag" "out/Zenboard-$VERSION.apk" out/SHA256SUMS.txt

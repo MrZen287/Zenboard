@@ -7,8 +7,9 @@ import kotlin.math.*
 
 /** Một nội dung trên thanh dán. [label] là chữ hiện trên viên thuốc, [text] là thứ được dán. */
 class Clip(val text:String,val label:String,val kind:Kind,val time:Long){
- /** WORD là từ gợi ý khi đang gõ, không phải nội dung đã sao chép. */
- enum class Kind{TEXT,CODE,LINK,PHONE,WORD}
+ /** WORD là từ gợi ý khi đang gõ, ICON là emoji hợp với từ vừa gõ, TONE là nút thêm dấu cả câu, ADDRESS là địa chỉ đã học; không phải nội dung đã sao chép. */
+ enum class Kind{TEXT,CODE,LINK,PHONE,WORD,ICON,TONE,ADDRESS}
+ val hint get()=kind>=Kind.WORD
 }
 
 /**
@@ -93,7 +94,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   val fresh=pills.firstOrNull{!it.gone}?.clip?.text!=clips.firstOrNull()?.text
   val old=pills.filter{!it.gone}
   val live=clips.map{c->
-   old.firstOrNull{it.clip.text==c.text}?.also{it.clip=c}?:Pill(c,ceil(paintOf(c).measureText(c.label))+23*u+(if(c.kind==Clip.Kind.TEXT || c.kind==Clip.Kind.WORD)0f else 21*u)).also{
+   old.firstOrNull{it.clip.text==c.text}?.also{it.clip=c}?:Pill(c,ceil(paintOf(c).measureText(c.label))+23*u+(if(c.kind==Clip.Kind.TEXT || c.hint)0f else 21*u)).also{
     it.x.jump(sideL+7*u);it.w.jump(pillH)
     // Từ gợi ý đổi theo từng phím nên hiện ngay đúng chỗ, chỉ rõ dần.
     if(typing){it.size.jump(1f);it.w.jump(-1f)}
@@ -169,11 +170,11 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   val base=sky+tall*(1-rise.x)
   fill.color=barColor;c.drawRect(0f,base,width.toFloat(),height.toFloat(),fill)
   if(dust==null)strip(c,base)
-  if(!words)button(c,base)
+  if(!words && dust==null)button(c,base)
   dust?.let{d->
    val t=(now-d.start)/1e9f
    val alive=d.draw(c,t)
-   if(t>.74f && !sliding){sliding=true}
+   if(t>.23f && !sliding){sliding=true}
    if(!alive && rise.x<.01f){post{if(dust===d && !open)settle()}}
    else wake()
   }
@@ -189,7 +190,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   while(each.hasNext()){
    val p=each.next()
    if(p.gone){
-    if(p.clip.kind==Clip.Kind.WORD)go(p.show,0f,45f) else{go(p.show,0f,24f);go(p.y,-46*u,20f)}
+    if(p.clip.hint)go(p.show,0f,45f) else{go(p.show,0f,24f);go(p.y,-46*u,20f)}
     if(p.show.x<.02f)each.remove()
    }else{
     bounce(p.w,p.tw,dt).let{if(it)busy=true};bounce(p.x,p.tx,dt).let{if(it)busy=true}
@@ -246,12 +247,12 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   val cut=w<p.natural-2*u
   var tx=11*u
   c.clipRect(0f,0f,w-4*u,pillH)
-  if(p.clip.kind!=Clip.Kind.TEXT && p.clip.kind!=Clip.Kind.WORD && (!cut || p.clip.kind==Clip.Kind.CODE)){
+  if(p.clip.kind!=Clip.Kind.TEXT && !p.clip.hint && (!cut || p.clip.kind==Clip.Kind.CODE)){
    icon(c,p.clip.kind,tx,pillH/2-7.5f*u,a);tx+=21*u
   }
   val t=paintOf(p.clip)
   // Từ sửa lỗi đứng đầu và có màu nhấn.
-  t.color=if(p.clip.kind==Clip.Kind.WORD && p.clip.time==1L)accent else inkColor;t.alpha=(255*a).toInt()
+  t.color=if(p.clip.hint && p.clip.time==1L)accent else inkColor;t.alpha=(255*a).toInt()
   if(cut){
    val s=LinearGradient(w-30*u,0f,w-7*u,0f,inkColor,inkColor and 0xffffff,Shader.TileMode.CLAMP);t.shader=s
   }
@@ -281,95 +282,10 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   c.drawPath(shape,line);c.restore()
  }
  private fun button(c:Canvas,base:Float){
-  val x=width-sideR-tail/2-u;val y=base+tall/2;val r=15*u*(1-.08f*cross.x)
-  fill.color=if(dark)0x1affffff else 0x99ffffff.toInt();c.drawCircle(x,y,r,fill)
-  line.strokeWidth=1.6f*u;line.color=if(dark)0x24ffffff else 0x21141e3c;c.drawCircle(x,y,r,line)
-  line.color=accent
-  box.set(x-r,y-r,x+r,y+r);c.drawArc(box,-90f,360*left().coerceIn(0f,1f),false,line)
-  c.save();c.rotate(90*cross.x,x,y)
-  val s=4.4f*u;line.strokeWidth=1.9f*u;line.color=inkColor
-  c.drawLine(x-s,y-s,x+s,y+s,line);c.drawLine(x+s,y-s,x-s,y+s,line)
-  c.restore()
+  val x=width-sideR-tail/2-u;val y=base+tall/2
+  drawClose(c,line,x,y,15*u,dark,cross.x,left())
  }
-
- // ----- Tan thành bụi -----
- private inner class Dust(source:Bitmap,private val top:Float){
-  val start=frameTime()
-  private val w=source.width;private val h=source.height
-  private val cell=max(2,(u*1.05f).roundToInt())
-  private val pixels=IntArray(w*h).also{source.getPixels(it,0,w,0,0,w,h)}
-  private val rest=source
-  private val blank=IntArray(cell*cell)
-  private val palette=intArrayOf(inkColor,-1,0xffe5712c.toInt(),0xff0c8fd6.toInt(),0xff17a05a.toInt())
-  private val n:Int
-  private val px:FloatArray;private val py:FloatArray;private val wait:FloatArray;private val life:FloatArray
-  private val vx:FloatArray;private val vy:FloatArray;private val turn:FloatArray;private val alpha:FloatArray
-  private val tone:ByteArray;private val away:BooleanArray
-  private val slot:ByteArray
-  private val at=FloatArray(2);private val points:FloatArray
-  private val count=IntArray(palette.size*8+1)
-  private val dot=Paint().apply{strokeCap=Paint.Cap.SQUARE}
-  private val rx:FloatArray;private val ry:FloatArray
-  init{
-   val found=ArrayList<Int>(8000)
-   for(y in 0 until h-cell step cell)for(x in 0 until w-cell step cell){
-    // Lấy điểm đậm nhất trong ô để nét chữ không bị mất.
-    var best=y*w+x
-    for(j in 0 until cell)for(i in 0 until cell){val k=(y+j)*w+x+i;if(weight(pixels[k])>weight(pixels[best]))best=k}
-    if(pixels[best] ushr 24>16)found.add(best)
-   }
-   n=found.size
-   px=FloatArray(n);py=FloatArray(n);wait=FloatArray(n);life=FloatArray(n);vx=FloatArray(n);vy=FloatArray(n);turn=FloatArray(n);alpha=FloatArray(n)
-   tone=ByteArray(n);away=BooleanArray(n);slot=ByteArray(n);points=FloatArray(n*2);rx=FloatArray(n);ry=FloatArray(n)
-   val r=java.util.Random()
-   for(i in 0 until n){
-    val k=found[i];val x=k%w;val y=k/w;val color=pixels[k]
-    px[i]=(x/cell*cell).toFloat();py[i]=(y/cell*cell).toFloat()
-    wait[i]=x.toFloat()/w*.42f+r.nextFloat()*.16f;life[i]=.5f+r.nextFloat()*.55f
-    vx[i]=(14+r.nextFloat()*46)*u;vy[i]=-(18+r.nextFloat()*74)*u;turn[i]=r.nextFloat()*6.3f
-    alpha[i]=(color ushr 24)/255f
-    var near=0;var gapTo=Int.MAX_VALUE
-    for(t in palette.indices){val d=abs((color shr 16 and 255)-(palette[t] shr 16 and 255))+abs((color shr 8 and 255)-(palette[t] shr 8 and 255))+abs((color and 255)-(palette[t] and 255));if(d<gapTo){gapTo=d;near=t}}
-    tone[i]=near.toByte()
-   }
-  }
-  private fun weight(c:Int):Int{
-   // Trên nền sáng chữ tối nặng hơn nền viên thuốc, trên nền tối thì chỉ cần độ đậm.
-   val a=c ushr 24
-   return if(dark)a else a*(1024-((c shr 16 and 255)+(c shr 8 and 255)+(c and 255)))
-  }
-  fun draw(c:Canvas,t:Float):Boolean{
-   var alive=0;var erased=false
-   count.fill(0)
-   for(i in 0 until n){
-    slot[i]=-1
-    val q=(t-wait[i])/life[i]
-    if(q<=0f){alive++;continue}
-    if(!away[i]){away[i]=true;erased=true;val x=px[i].toInt();val y=py[i].toInt();for(j in 0 until cell)java.util.Arrays.fill(pixels,(y+j)*w+x,(y+j)*w+x+cell,0)}
-    if(q>=1f)continue
-    alive++
-    val s=q*life[i];val e=q*q
-    rx[i]=px[i]+vx[i]*s*(.3f+q)+sin(turn[i]+py[i]*.02f+s*5)*9*u*e
-    ry[i]=top+py[i]+vy[i]*s*(.25f+q)+cos(turn[i]+px[i]*.018f+s*4)*7*u*e
-    val a=alpha[i]*(1-q).pow(1.3f)
-    val level=(a*8).toInt().coerceIn(0,7)
-    slot[i]=(tone[i]*8+level).toByte();count[slot[i]+1]++
-   }
-   if(erased)rest.setPixels(pixels,0,w,0,0,w,h)
-   if(t<.62f)c.drawBitmap(rest,0f,top,null)
-   for(i in 1 until count.size)count[i]+=count[i-1]
-   val pos=count.copyOf()
-   for(i in 0 until n){val k=slot[i].toInt();if(k<0)continue;val o=pos[k]++*2;points[o]=rx[i]+cell/2f;points[o+1]=ry[i]+cell/2f}
-   dot.strokeWidth=cell*.92f
-   for(k in 0 until count.size-1){
-    val size=count[k+1]-count[k];if(size==0)continue
-    dot.color=palette[k/8];dot.alpha=(255*(k%8+.6f)/8).toInt()
-    c.drawPoints(points,count[k]*2,size*2,dot)
-   }
-   return alive>0
-  }
- }
- private var dust:Dust?=null
+ private var dust:Melt?=null
  private fun vanish(){
   if(!open || words)return
   if(!animated() || width==0){open=false;settle();close();return}
@@ -380,7 +296,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
    for(p in pills)if(!p.gone){p.x.jump(p.tx);p.w.jump(p.tw);p.size.jump(1f);p.y.jump(0f);pill(c,p,0f)}
   }}.getOrNull()
   open=false
-  if(picture==null){sliding=true}else dust=Dust(picture,sky)
+  if(picture==null){sliding=true}else dust=Melt(picture,sky,u)
   pills.clear();scroll=0f;speed=0f
   wake();close()
  }

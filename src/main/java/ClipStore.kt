@@ -103,38 +103,42 @@ class ClipStore private constructor(private val app:Context){
    persist(updated)
    val removed=items.filter{old->old.photo && updated.none{it.id==old.id}}
    items=updated
-   removed.forEach{File(dir,it.id+".img").delete()}
+   removed.forEach{thumbs.remove(it.id);File(dir,it.id+".img").delete()}
   }
   schedule();notifyViews()
  }
- private fun change(stamp:Long=0,f:(List<Entry>)->List<Entry>){worker.execute{try{
+ private fun change(stamp:Long=0,done:(()->Unit)?=null,f:(List<Entry>)->List<Entry>){worker.execute{try{
   if(ready && (stamp==0L || stamp>prefs.getLong("lastClip",0L))){
    val updated=f(items)
    save(updated)
    if(stamp>0 && updated.any{it.time==stamp} && items.any{it.time==stamp})
     prefs.edit().putLong("lastClip",stamp).apply()
   }
- }catch(_:Exception){errorMessage()}}}
+ }catch(_:Exception){errorMessage()}finally{done?.invoke()}}}
  fun clearRecent()=change{list->list.filter{it.pinned}}
  fun prune()=change{it}
  fun remove(ids:Set<String>)=change{list->list.filterNot{it.id in ids}}
  fun pin(ids:Set<String>,flag:Boolean)=change{list->list.map{if(it.id in ids)it.copy(pinned=flag,time=System.currentTimeMillis()) else it}}
- fun edit(id:String,text:String){
-  if(text.isBlank() || text.length>16000 || ClipRules.sensitive(text))return
-  change{list->val old=list.find{it.id==id && !it.photo}?:return@change list
-   list.filterNot{it.id==id || it.text==text}+old.copy(text=text,time=System.currentTimeMillis(),pinned=old.pinned || list.any{it.text==text && it.pinned})}
+ fun edit(id:String,text:String,result:(Boolean)->Unit){
+  if(text.isBlank() || text.length>16000 || ClipRules.sensitive(text)){result(false);return}
+  change(done={
+   val saved=ready && items.any{it.id==id && it.text==text && !it.photo}
+   main.post{result(saved)}
+  }){list->val old=list.find{it.id==id && !it.photo}?:return@change list
+   list.filterNot{it.id==id || !it.photo && it.text==text}+old.copy(text=text,time=System.currentTimeMillis(),pinned=old.pinned || list.any{it.text==text && it.pinned})}
  }
  fun record(text:String,uri:Uri?,stamp:Long){
   if(!prefs.getBoolean("history",false) || stamp<=prefs.getLong("lastClip",0L))return
   if(uri==null && (text.isBlank() || text.length>16000 || ClipRules.sensitive(text)))return
   if(uri!=null && (!prefs.getBoolean("photos",false) || uri.scheme!="content" || uri.authority=="${app.packageName}.images"))return
-  change(stamp){list->
+  var pending:File?=null
+  change(stamp,done={pending?.let{file->if(items.none{it.photo && it.id==file.nameWithoutExtension})file.delete()}}){list->
    if(!prefs.getBoolean("history",false))return@change list
-   val bytes=uri?.let{photo(it)?:return@change list}
+   val bytes=uri?.let{if(!prefs.getBoolean("photos",false))return@change list else photo(it)?:return@change list}
    val value=if(bytes==null)text else android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(bytes),android.util.Base64.NO_WRAP)
    val old=list.firstOrNull{it.text==value && it.photo==(bytes!=null)}
    val id=old?.id?:UUID.randomUUID().toString()
-   if(bytes!=null && old==null)Vault.write(File(dir,"$id.img"),bytes)
+   if(bytes!=null && old==null)Vault.write(File(dir,"$id.img").also{pending=it},bytes)
    list.filterNot{it.id==id}+Entry(id,value,stamp,old?.pinned==true,bytes!=null)
   }
  }
@@ -152,10 +156,15 @@ class ClipStore private constructor(private val app:Context){
   if(items.none{it.id==id && it.photo})return null
   return runCatching{Vault.read(File(dir,"$id.img"))}.getOrNull()
  }
+ private val thumbs=object:android.util.LruCache<String,Bitmap>(3*1024*1024){
+  override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
+ }
  fun thumbnail(id:String,done:(Bitmap)->Unit){
   worker.execute{
+   thumbs.get(id)?.let{main.post{done(it)};return@execute}
    val bytes=image(id)?:return@execute
    val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply{inSampleSize=4})?:return@execute
+   thumbs.put(id,bitmap)
    main.post{done(bitmap)}
   }
  }
