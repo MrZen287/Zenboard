@@ -159,11 +159,11 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   wake()
  }
  private fun toneOf(t:Tag)=Skin.blend(calm,ready,(.45f*t.progress+.55f*t.arm.x).coerceIn(0f,1f))
- fun release(key:View,accepted:Boolean){
+ fun release(key:View,accepted:Boolean,speed:Float){
   val t=of(key)?:return
   if(armedTag===t)armedTag=null
   if(accepted && animated() && !t.homeY.isNaN()){
-   flight?.launch(picture(t),this,seat(t),t.y.x,scaleOf(t),toneOf(t),dark,opacity(t,t.show.x.coerceIn(0f,1f)))
+   flight?.launch(picture(t),this,seat(t),t.y.x,scaleOf(t),toneOf(t),dark,opacity(t,t.show.x.coerceIn(0f,1f)),t.lift.x.coerceIn(0f,1f),speed)
    tags.remove(t)
   }
   t.held=false;t.progress=0f
@@ -242,7 +242,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
 
 /** Cùng hiệu ứng BlackBerry Classic trên mọi giao diện. */
 class WordFlight(private val host:ViewGroup):View(host.context){
- private class Go(val sprite:Sprite,val x:Float,val y:Float,val size:Float,val tone:Int,val dark:Boolean,val opacity:Float){
+ private class Go(val sprite:Sprite,val x:Float,val y:Float,val size:Float,val tone:Int,val dark:Boolean,val opacity:Float,val lift:Float,val boost:Float){
   val start=frameTime()
  }
  private val u=resources.displayMetrics.density
@@ -254,12 +254,12 @@ class WordFlight(private val host:ViewGroup):View(host.context){
   host.addOnLayoutChangeListener{_,l,t,r,b,_,_,_,_->layout(0,0,r-l,b-t)}
  }
  fun clear(){if(list.isNotEmpty()){list.clear();invalidate()}}
- internal fun launch(sprite:Sprite,from:HintLayer,x:Float,y:Float,size:Float,tone:Int,dark:Boolean,opacity:Float){
+ internal fun launch(sprite:Sprite,from:HintLayer,x:Float,y:Float,size:Float,tone:Int,dark:Boolean,opacity:Float,lift:Float,speed:Float){
   if(opacity<=0f || !host.isAttachedToWindow)return
   rect.setEmpty()
   host.offsetDescendantRectToMyCoords(from.home,rect)
-  list.add(Go(sprite,x+rect.left,y+rect.top,size,tone,dark,opacity))
-  postInvalidateOnAnimation()
+  list.add(Go(sprite,x+rect.left,y+rect.top,size,tone,dark,opacity,lift,BerryRules.boost(speed)))
+  invalidate()
  }
  override fun onDraw(c:Canvas){
   val now=frameTime()
@@ -268,9 +268,13 @@ class WordFlight(private val host:ViewGroup):View(host.context){
    val g=each.next()
    val elapsed=(now-g.start).coerceAtLeast(0L)
    if(!BerryRules.active(elapsed)){each.remove();continue}
-   val q=BerryRules.progress(elapsed/(BerryRules.DURATION_MS*1_000_000f))
-   c.save();c.translate(g.x,BerryRules.flightY(g.y,u,q));c.scale(g.size,g.size)
-   g.sprite.draw(c,g.tone,BerryRules.flightAlpha(g.opacity,q),g.dark,0f,.45f)
+   val t=elapsed/(BerryRules.DURATION_MS*1_000_000f)
+   val q=BerryRules.progress(t,g.boost)
+   val scale=g.size*BerryRules.scale(q)
+   // Continue the same outline and shadow used while dragging, then soften both.
+   val rim=if(g.lift>0f)min(1f,.5f+g.lift)*(1f-q) else 0f
+   c.save();c.translate(g.x,BerryRules.flightY(g.y,u,q));c.scale(scale,scale)
+   g.sprite.draw(c,g.tone,BerryRules.flightAlpha(g.opacity,t),g.dark,rim,g.lift*(1f-.6f*q))
    c.restore()
   }
   if(list.isNotEmpty())postInvalidateOnAnimation()

@@ -99,15 +99,21 @@ class TestViet {
   checkPolicy(br.expand("ngdd","ngđ",Map.of("ngđ","custom"),true,now,()->"test")==null,"shown override");
   checkPolicy(br.expand("ngdd","ngđ",Map.of("ngdd","custom"),true,now,()->"test")==null,"raw override");
   checkPolicy(br.expand("ngdd","ngđ",Map.of(),false,now,()->"test")==null,"restricted");
-  checkPolicy(BerryRules.DURATION_MS==1000 && BerryRules.RISE_DP==80f && br.progress(0f)==0f && br.progress(.5f)==.5f && br.progress(1f)==1f,"flight");
-  checkPolicy(br.active(0L) && br.active(999999999L) && !br.active(1000000000L),"remove at 1s");
-  checkPolicy(Math.abs(br.progress(.25f)-.14644661f)<.00001f,"flight acceleration");
-  for(float density:new float[]{1f,2f,2.625f,3.5f}){
-   checkPolicy(br.flightY(430f,density,0f)==430f && br.flightY(430f,density,1f)==430f-80f*density,"80dp rise");
-   checkPolicy(br.flightY(430f,density,br.progress(.5f))==430f-40f*density,"midpoint");
-  }
-  for(float alpha:new float[]{0f,.25f,.8f,1f}){
-   checkPolicy(br.flightAlpha(alpha,0f)==alpha && br.flightAlpha(alpha,.5f)==alpha*.75f && br.flightAlpha(alpha,1f)==alpha*.5f,"match source alpha");
+  checkPolicy(BerryRules.DURATION_MS==1000 && BerryRules.RISE_DP==80f && br.active(999999999L) && !br.active(1000000000L),"flight duration");
+  for(float speed:new float[]{-.4f,0f,.2f,.35f,1.7f}){
+   float boost=br.boost(speed);
+   checkPolicy(br.progress(.01f,boost)>.018f && br.progress(0f,boost)==0 && br.progress(1f,boost)==1,"no pause");
+   for(int hz:new int[]{60,90,120}){
+    float prev=0f,opacity=.8f;
+    for(int frame=1;frame<=hz;frame++){
+     float t=(float)frame/hz, q=br.progress(t,boost),alpha=br.flightAlpha(.8f,t);
+     checkPolicy(q>=prev && q<=1f && alpha<=opacity && alpha>=0f && br.scale(q)>=.90f && br.scale(q)<=br.scale(prev),"flight "+hz);
+     prev=q;opacity=alpha;
+    }
+    checkPolicy(opacity==0 && br.flightAlpha(.8f,0f)==.8f && br.flightAlpha(.8f,.99f)<.001f,"fade to zero");
+    for(float density:new float[]{1f,2f,2.625f,3.5f})
+     checkPolicy(br.flightY(430f,density,prev)==430f-80f*density,"80dp");
+   }
   }
   var trusted=Files.readAllLines(Path.of("src/main/assets/am-tiet.txt"));
   var berryWords=Files.readAllLines(Path.of("src/main/assets/berry-vi.txt"));

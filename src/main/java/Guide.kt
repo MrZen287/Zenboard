@@ -324,7 +324,7 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
  fun fly(s:String,q:Float,tag:String,rise:Float){
   if(q>=1f)return
   val r=at(tag);val e=BerryRules.progress(q)
-  words.add(Word(s,r.exactCenterX(),BerryRules.flightY(r.top+6*u-(rise+16)*u,u,e),18*u,1f,BerryRules.flightAlpha(1f,e)))
+  words.add(Word(s,r.exactCenterX(),BerryRules.flightY(r.top+6*u-(rise+16)*u,u,e),18*u*BerryRules.scale(e),1f,BerryRules.flightAlpha(1f,q)))
  }
  fun pill(tag:String,s:String){badge=s;badgeKey=tag}
 

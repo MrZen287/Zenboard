@@ -1221,7 +1221,7 @@ class Board:InputMethodService(){
      flick.move(event.rawX,event.rawY,event.eventTime)
      val offered=offered()
      val chosen=done && !moved && offered.isNotEmpty() && flick.picks() && !direct && !secureField
-     hints?.release(v,chosen)
+     hints?.release(v,chosen,if(chosen)flick.speed else 0f)
      if(done && k=="⌫" && !direct && !secureField && !repeating && startX-event.rawX>=dp(36)){swiping=true;moved=true}
      if(done && swiping){
       val count=eraseCount(startX-event.rawX)

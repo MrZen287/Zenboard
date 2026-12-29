@@ -21,12 +21,18 @@ object BerryRules {
  }
  const val DURATION_MS=1000
  const val RISE_DP=80f
- fun progress(t:Float):Float {
+ // Speed is in dp/ms. Match the release velocity within a comfortable range.
+ fun boost(speed:Float)=(speed*DURATION_MS/RISE_DP-2f).coerceIn(0f,4f)
+ fun progress(t:Float,boost:Float=1f):Float {
   val x=t.coerceIn(0f,1f)
-  // Android's default accelerate/decelerate curve, shared with the tutorial.
-  return ((1.0-kotlin.math.cos(Math.PI*x))*.5).toFloat()
+  val rest=1f-x
+  return 1f-rest*rest/(1f+boost*x)
  }
  fun flightY(start:Float,density:Float,q:Float)=start-RISE_DP*density*q
- fun flightAlpha(initial:Float,q:Float)=initial*(1f-.5f*q)
+ fun flightAlpha(initial:Float,t:Float):Float {
+  val x=((t-.08f)/.92f).coerceIn(0f,1f)
+  return initial*(1f-x*x*(3f-2f*x))
+ }
+ fun scale(q:Float)=1f-.09f*q
  fun active(elapsedNs:Long)=elapsedNs in 0 until DURATION_MS*1_000_000L
 }
