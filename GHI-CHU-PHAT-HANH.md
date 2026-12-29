@@ -1,3 +1,15 @@
+# Zenboard 0.9.2
+
+- Vuốt lên để nhận từ trên Samsung, Berry và Kính lỏng. Chữ bay thẳng 80dp trong một giây, mờ đến nửa độ đậm rồi biến mất.
+- Berry có ký hiệu phụ trong phần xem trước, cho phép chỉnh hình dạng và khoảng cách phím.
+- Bổ sung gợi ý tiếng Việt từ XT9. Từ bổ sung không tự trở thành từ đúng trong từ điển chính.
+- Gõ ngdd, thgdd hoặc phbanr rồi nhấn cách để chèn ngày, giờ hoặc phiên bản. Gõ tắt cá nhân được ưu tiên.
+
+
+- Nút Kiểm tra cập nhật trong Giới thiệu hỏi GitHub khi bấm và báo kết quả ngay trong ứng dụng.
+- Mười âm phím tùy chọn, hiệu ứng chạm ngắn hơn và màu hạt sáng dịu hơn.
+- Bổ sung lỗi gõ thường gặp và giảm số lần sắp xếp khi dự đoán cụm từ.
+
 Bàn phím tiếng Việt cho Android 11 trở lên. Bản này gộp mọi thay đổi từ 0.7.4.
 
 **Gõ email, trang web nhanh hơn**
@@ -23,7 +35,7 @@ Bàn phím tiếng Việt cho Android 11 trở lên. Bản này gộp mọi thay
 - Sao lưu ngay sau khi mở Cài đặt không còn ra tệp thiếu từ đã học. Khôi phục chỉ báo xong khi đã lưu thật.
 
 **Riêng tư**
-- Từ, email và số điện thoại đã học, mẫu câu và thông tin hay dùng được mã hóa trên máy. Bảng gõ tắt tự thay chỉ lưu trong máy, không mã hóa. Ứng dụng không có quyền vào mạng. Không học trong ô mật khẩu, ô số thường và chế độ ẩn danh. Số điện thoại chỉ được học trong ô điện thoại, từ lần gõ thứ hai.
+- Từ, email và số điện thoại đã học, mẫu câu và thông tin hay dùng được mã hóa trên máy. Bảng gõ tắt tự thay chỉ lưu trong máy, không mã hóa. Bản 0.9.2 có quyền Internet để kiểm tra cập nhật khi bạn yêu cầu. Không học trong ô mật khẩu, ô số thường và chế độ ẩn danh. Số điện thoại chỉ được học trong ô điện thoại, từ lần gõ thứ hai.
 - Tệp sao lưu nay có thêm mẫu câu và thông tin hay dùng. Tệp cũ vẫn khôi phục được. Lịch sử sao chép và ảnh nền không nằm trong tệp.
 
 **Cài đặt**

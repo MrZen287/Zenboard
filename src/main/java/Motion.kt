@@ -105,7 +105,7 @@ internal class Sprite(word:String,val size:Float,private val u:Float){
  private val box=RectF()
  private val brush=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
  init{
-  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=Typeface.DEFAULT_BOLD;textSize=size*DETAIL;textAlign=Paint.Align.CENTER}
+  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);textSize=size*DETAIL;textAlign=Paint.Align.CENTER}
   wide=p.measureText(word)/DETAIL
   val w=ceil((wide+2*pad)*DETAIL).toInt().coerceIn(1,2400);val h=ceil((tall+2*pad)*DETAIL).toInt().coerceAtLeast(1)
   val y=h/2f-(p.ascent()+p.descent())/2

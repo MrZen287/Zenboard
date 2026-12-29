@@ -15,8 +15,9 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
   strokeJoin=Paint.Join.ROUND;strokeCap=Paint.Cap.ROUND
  }
  private val path=Path()
- private val tool=symbol in listOf("✓","▣","⚙","⋯","mic","edit","snip","float","flag","tone")
+ private val tool=symbol in listOf("✓","▣","⚙","⋯","mic","edit","snip","float","flag","tone","size")
  /** Kiểu hiệu ứng khi bấm, xem [PressLayer]. */
+ var glassSpring=-1f
  var press=0
  /** Phím chỉ có một nền đặc và chữ thì làm mờ thẳng từng nét, khỏi dựng lớp vẽ phụ mỗi khung hình. */
  var plain=false
@@ -37,10 +38,16 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
   animate().cancel()
   if(!motion){alpha=if(down).65f else 1f;return}
   val a=animate()
+  if(glassSpring>=0f && press!=PressLayer.OFF){
+   val s=if(down)1f-.085f*glassSpring else 1f
+   a.scaleX(s).scaleY(s).translationY(if(down)resources.displayMetrics.density*glassSpring else 0f)
+    .setDuration(if(down)42L else 164L).setInterpolator(if(down)ease else android.view.animation.OvershootInterpolator(2.1f*glassSpring)).start()
+   return
+  }
   when(press){
    PressLayer.OFF->{alpha=if(down).65f else 1f}
    // Nảy: phồng lên khi chạm, thả ra thì bật về quá đà một chút.
-   PressLayer.BOUNCE->a.scaleX(if(down)1.14f else 1f).scaleY(if(down)1.14f else 1f).alpha(1f).setDuration(if(down)50L else 260L)
+   PressLayer.BOUNCE->a.scaleX(if(down)1.085f else 1f).scaleY(if(down)1.085f else 1f).alpha(1f).setDuration(if(down)42L else 175L)
     .setInterpolator(if(down)ease else over).start()
    PressLayer.SINK->a.translationY(if(down)resources.displayMetrics.density*4 else 0f).alpha(if(down).85f else 1f).setDuration(if(down)35L else 110L).setInterpolator(if(down)ease else settle).start()
    PressLayer.DIP->a.scaleX(if(down).94f else 1f).scaleY(if(down).94f else 1f).alpha(if(down).78f else 1f).setDuration(if(down)35L else 110L).setInterpolator(if(down)ease else settle).start()
@@ -53,9 +60,10 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
   set(value){field=value;if(value==0)setShadowLayer(0f,0f,0f,0) else setShadowLayer(3*resources.displayMetrics.density,0f,0f,value)}
  /** Ký hiệu phụ ở góc phím (giao diện BlackBerry). Nhường chỗ khi phím có từ gợi ý. */
  var legend=""
+ var compactLegend=false
  /** Ký hiệu phụ nằm ở góc phải, theo màu chữ của phím. Tắt thì nằm giữa mép trên. */
  var aside=false
- private val small by lazy{Paint(Paint.ANTI_ALIAS_FLAG).apply{textAlign=Paint.Align.CENTER;color=0xffb9bcc2.toInt();textSize=10.5f*resources.displayMetrics.density}}
+ private val small by lazy{Paint(Paint.ANTI_ALIAS_FLAG).apply{textAlign=Paint.Align.CENTER;color=0xffb9bcc2.toInt();textSize=(if(compactLegend)8f else 10.5f)*resources.displayMetrics.density}}
  /** Từ gợi ý của phím, do [HintLayer] vẽ. */
  var prediction:String=""
   set(value){
@@ -76,7 +84,7 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
    if(legend.isNotEmpty() && prediction.isEmpty()){
     val d=resources.displayMetrics.density
     if(aside)small.color=currentTextColor and 0xffffff or 0x99000000.toInt()
-    c.drawText(legend,scrollX+if(aside)width-d*10.5f else width/2f,scrollY+d*(if(aside)17f else 15f),small)
+    c.drawText(legend,scrollX+if(aside)width-d*10.5f else width/2f,scrollY+d*(if(aside)17f else if(compactLegend)10f else 15f),small)
    }
    return
   }
@@ -155,6 +163,8 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
    // Chữ a có dấu mũ và dấu sắc.
    "tone"->{c.drawCircle(-1.2f,4.6f,4.6f,ink);line(3.4f,0f,3.4f,9.4f);line(-5f,-3.6f,-1.2f,-6.8f,2.6f,-3.6f);line(3.4f,-7.4f,6.6f,-10.6f)}
    "float"->{c.drawRoundRect(-10f,-8f,10f,8f,2.6f,2.6f,ink);ink.style=Paint.Style.FILL;c.drawRoundRect(-1f,0f,7.5f,5.5f,1.6f,1.6f,ink)}
+   // Khung có mũi tên hai đầu: kéo cao thấp.
+   "size"->{c.drawRoundRect(-10f,-2f,10f,9f,2.6f,2.6f,ink);line(0f,-10.5f,0f,5.5f);line(-3f,-7.5f,0f,-10.5f,3f,-7.5f);line(-3f,2.5f,0f,5.5f,3f,2.5f)}
    "flag"->{line(-6f,10f,-6f,-9f);path.reset();path.moveTo(-6f,-8.5f);path.quadTo(-1f,-11.5f,2f,-8.5f);path.quadTo(5f,-6f,8f,-8f);path.lineTo(8f,1f);path.quadTo(5f,3f,2f,1f);path.quadTo(-1f,-2f,-6f,1f);c.drawPath(path,ink)}
    "⋯"->{ink.style=Paint.Style.FILL;for(i in -1..1)c.drawCircle(i*6.5f,0f,1.65f,ink)}
   }

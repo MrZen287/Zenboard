@@ -42,7 +42,7 @@ class Guess(private val model:WordModel,private val habits:Habits?=null,private 
    return p
   }
   /** Từ có thể đứng tiếp, bắt đầu bằng các chữ [prefix] đã gõ. */
-  fun candidates(prefix:String,whole:Boolean=false):List<String>{
+  fun candidates(prefix:String,whole:Boolean=false):Collection<String>{
    val out=LinkedHashMap<String,String>()
    if(whole)model.same(prefix).forEach{out.putIfAbsent(model.lower(it),it)}
    if(clean.isNotEmpty())base.following().forEach{out.putIfAbsent(model.lower(it),it)}
@@ -53,7 +53,7 @@ class Guess(private val model:WordModel,private val habits:Habits?=null,private 
     for((w,c) in nodes[k]?.next.orEmpty())
      if(c.flat.startsWith(prefix) && w !in out && (trust(w) || h.count(w)>=1.5))out[w]=w
    }
-   return out.values.toList()
+   return out.values
   }
  }
  /**
@@ -95,9 +95,20 @@ class Guess(private val model:WordModel,private val habits:Habits?=null,private 
  }
  private fun top(words:List<String>,n:Int):List<Pair<String,Double>>{
   val scene=Scene(words)
-  return scene.candidates("").map{it to scene.prob(it)}.sortedByDescending{it.second}.take(n)
+  // Chỉ cần 1 hoặc 3 từ. Giữ thứ tự gốc khi bằng điểm.
+  val best=ArrayList<Pair<String,Double>>(n)
+  for(w in scene.candidates("")){
+   val score=scene.prob(w)
+   var at=best.size
+   while(at>0 && score>best[at-1].second)at--
+   if(at<n){
+    if(best.size==n)best.removeAt(n-1)
+    best.add(at,w to score)
+   }
+  }
+  return best
  }
- /** Tối đa hai chữ gần như chắc đứng sau [words], hoặc null khi còn phân vân. Không dừng ở chữ còn lửng như "các", "của". */
+ /** Tối đa bốn chữ gần như chắc đứng sau [words], hoặc null khi còn phân vân. Không dừng ở chữ còn lửng như "các", "của". */
  fun more(words:List<String>,bar:Double=habits?.bar?:Habits.START):List<String>?{
   if(words.isEmpty())return null
   val last=words.last().lowercase()
@@ -109,6 +120,20 @@ class Guess(private val model:WordModel,private val habits:Habits?=null,private 
    val (b,q)=top(words+a,1).firstOrNull()?:continue
    if(p*q>=bar && model.ends(b) && b.all(Char::isLetter) && !b.equals(a,true) && !b.equals(last,true) && p*q*(a.length+b.length+2)>gain){
     gain=p*q*(a.length+b.length+2);best=listOf(a,b)
+   }
+  }
+  // Chỉ nối thêm khi cả chuỗi vẫn đủ chắc chắn, không lặp vòng.
+  val seed=best
+  if(seed!=null && seed.size==2){
+   val chain=seed.toMutableList()
+   var confidence=gain/(seed.sumOf{it.length}+2)
+   while(chain.size<4){
+    val pair=top(words+chain,1).firstOrNull()?:break
+    val w=pair.first
+    confidence*=pair.second
+    if(confidence<bar || pair.second<.75 || w in chain || w==last || !w.all(Char::isLetter))break
+    chain.add(w)
+    if(model.ends(w))best=chain.toList()
    }
   }
   return best

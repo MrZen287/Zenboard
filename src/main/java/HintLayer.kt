@@ -7,12 +7,24 @@ import kotlin.math.*
 /**
  * Lớp vẽ mọi từ gợi ý phía trên bàn phím. Một từ là một vật thể duy nhất: trồi lên từ phím, trượt sang phím
  * khác khi gõ tiếp, dính theo ngón tay khi vuốt lên, bật nhẹ khi đủ ngưỡng chọn. Được chọn thì giao cho
- * [WordFlight] bay tới chữ đang gõ. Không nhận chạm và không bắt các phím vẽ lại.
+ * [WordFlight] bay thẳng lên. Không nhận chạm và không bắt các phím vẽ lại.
  */
 class HintLayer(private val board:ViewGroup):View(board.context){
  private val u=resources.displayMetrics.density
  /** Khung bàn phím mà lớp này phủ lên. */
  internal val home:ViewGroup get()=board
+ var berry=false
+ var split=false
+ private fun gap(key:KeyFace):View?{
+  if(!split)return null
+  val row=key.parent as? ViewGroup?:return null
+  for(i in 1 until row.childCount-1){
+   val v=row.getChildAt(i)
+   if(v is android.widget.Space && v.width>key.width*.6f)return v
+  }
+  return null
+ }
+ private fun labelSize(h:Int)=min(16.875f*u,h*.30f)
  var dark=resources.configuration.uiMode and 48==32
   set(value){field=value;invalidate()}
  /** Nơi nhận từ vừa được chọn để bay tiếp. */
@@ -37,10 +49,10 @@ class HintLayer(private val board:ViewGroup):View(board.context){
  private var armedTag:Tag?=null
  /** Các từ khác lùi lại khi một từ đang được kéo. */
  private val focus=Spring(0f)
- private val text=Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply{textAlign=Paint.Align.CENTER;typeface=Typeface.DEFAULT_BOLD}
+ private val text=Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply{textAlign=Paint.Align.CENTER;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)}
  private val rect=Rect()
- private val calm get()=if(dark)0xffbbdeff.toInt() else 0xff144478.toInt()
- private val ready get()=if(dark)0xff6cb6ff.toInt() else 0xff0a63e6.toInt()
+ private val calm get()=if(berry)0xffd1cec4.toInt() else if(dark)0xffbbdeff.toInt() else 0xff144478.toInt()
+ private val ready get()=if(berry)Color.WHITE else if(dark)0xff6cb6ff.toInt() else 0xff0a63e6.toInt()
 
  init{
   importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -89,11 +101,12 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   val row=key.parent as View
   val cx=row.left+key.left+key.width/2f
   var left=max(2*u,cx-57*u);var right=min(board.width-2*u,cx+57*u)
+  gap(key)?.let{if(key.left<it.left)right=min(right,(row.left+it.left).toFloat()) else left=max(left,(row.left+it.right).toFloat())}
   for(k in keys)if(k!==key && k.parent===key.parent){
    val middle=(row.left+k.left+k.width/2f+cx)/2
    if(middle<cx)left=max(left,middle) else right=min(right,middle)
   }
-  text.textSize=min(15*u,key.height*.3f)
+  text.textSize=labelSize(key.height)
   return text.measureText(phrase)*.86f<=right-left-3*u
  }
  private fun place(jump:Boolean){
@@ -101,7 +114,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    if(t.leaving || t.key.width==0 || t.key.parent==null || !t.key.isAttachedToWindow)continue
    rectOf(t.key)
    val space=t.key.tag=="Space"
-   val size=if(space)minOf(16*u,rect.height()*.36f) else minOf(15*u,rect.height()*.3f)
+   val size=if(space)minOf(16*u,rect.height()*.36f) else labelSize(rect.height())
    if(size!=t.size){t.size=size;t.sprite=null}
    val cx=rect.exactCenterX()
    var left=max(2*u,cx-57*u);var right=min(board.width-2*u,cx+57*u)
@@ -110,6 +123,10 @@ class HintLayer(private val board:ViewGroup):View(board.context){
     if(k===t.key || k.parent!==t.key.parent)continue
     val middle=(k.left+k.width/2f+(t.key.left+t.key.width/2f))/2+(t.key.parent as View).left
     if(middle<cx)left=max(left,middle+1.5f*u) else right=min(right,middle-1.5f*u)
+   }
+   if(!space)gap(t.key)?.let{
+    val origin=rect.left-t.key.left
+    if(t.key.left<it.left)right=min(right,(origin+it.left).toFloat()) else left=max(left,(origin+it.right).toFloat())
    }
    t.room=max(1f,right-left)
    text.textSize=t.size
@@ -146,7 +163,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   val t=of(key)?:return
   if(armedTag===t)armedTag=null
   if(accepted && animated() && !t.homeY.isNaN()){
-   flight?.launch(picture(t),this,seat(t),t.y.x,scaleOf(t),toneOf(t),ready,dark)
+   flight?.launch(picture(t),this,seat(t),t.y.x,scaleOf(t),toneOf(t),dark,opacity(t,t.show.x.coerceIn(0f,1f)))
    tags.remove(t)
   }
   t.held=false;t.progress=0f
@@ -202,9 +219,10 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   }
   if(busy)wake() else last=0L
  }
+ private fun opacity(t:Tag,show:Float)=show*(1-.6f*focus.x.coerceIn(0f,1f)*(1-t.lift.x.coerceIn(0f,1f)))
  private fun draw(c:Canvas,t:Tag,show:Float){
   val lift=t.lift.x.coerceIn(0f,1f)
-  val alpha=show*(1-.6f*focus.x*(1-lift))
+  val alpha=opacity(t,show)
   if(alpha<=.01f)return
   val scale=scaleOf(t)
   c.save();c.translate(seat(t),t.y.x);c.scale(scale,scale)
@@ -214,7 +232,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   }else{
    text.textSize=t.size
    val g=if(dark)0 else 255
-   if(shadow)text.setShadowLayer(2*u,0f,1f,Color.argb((254*alpha*alpha).toInt(),g,g,g)) else text.clearShadowLayer()
+   if(shadow)text.setShadowLayer(if(berry)3*u else 2*u,0f,1f,Color.argb((254*alpha*alpha).toInt(),g,g,g)) else text.clearShadowLayer()
    text.color=calm;text.alpha=(255*alpha).toInt()
    c.drawText(t.word,0f,-(text.ascent()+text.descent())/2,text)
   }
@@ -222,91 +240,39 @@ class HintLayer(private val board:ViewGroup):View(board.context){
  }
 }
 
-/**
- * Từ vừa được chọn bay từ phím tới con trỏ trong ô nhập. Vẽ trên cả vùng trong suốt phía trên bàn phím nên
- * không bị cắt ở mép. Ứng dụng báo được chỗ con trỏ thì từ đáp đúng chỗ đó, không thì bay lên và tan.
- */
+/** Cùng hiệu ứng BlackBerry Classic trên mọi giao diện. */
 class WordFlight(private val host:ViewGroup):View(host.context){
- private class Go(val sprite:Sprite,val x:Float,val y:Float,val size:Float,val from:Int,val to:Int,val dark:Boolean){
+ private class Go(val sprite:Sprite,val x:Float,val y:Float,val size:Float,val tone:Int,val dark:Boolean,val opacity:Float){
   val start=frameTime()
-  val tx=Spring(0f);val ty=Spring(0f);val ts=Spring(1f)
-  var gx=0f;var gy=0f;var gs=1f
-  var landed=false
  }
  private val u=resources.displayMetrics.density
- private val list=ArrayList<Go>(3)
- private var last=0L
+ private val list=ArrayList<Go>(6)
  private val rect=Rect()
- private val spot=IntArray(2)
  init{
   importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
   host.overlay.add(this)
   host.addOnLayoutChangeListener{_,l,t,r,b,_,_,_,_->layout(0,0,r-l,b-t)}
  }
- fun clear(){if(list.isNotEmpty()){list.clear();invalidate()};last=0L}
- /** [x], [y] là tâm của từ, tính trong khung bàn phím [from]. */
- internal fun launch(sprite:Sprite,from:HintLayer,x:Float,y:Float,size:Float,tone:Int,ready:Int,dark:Boolean){
-  val home=from.home
-  rect.set(0,0,0,0)
-  host.offsetDescendantRectToMyCoords(home,rect)
-  if(list.size>=3)list.removeAt(0)
-  list.add(Go(sprite,x+rect.left,y+rect.top,size,tone,ready,dark).apply{
-   gx=this.x+(host.width/2f-this.x)*.12f;gy=min(this.y-70*u,rect.top-34*u);gs=1.05f
-   tx.jump(gx);ty.jump(gy);ts.jump(gs)
-  })
+ fun clear(){if(list.isNotEmpty()){list.clear();invalidate()}}
+ internal fun launch(sprite:Sprite,from:HintLayer,x:Float,y:Float,size:Float,tone:Int,dark:Boolean,opacity:Float){
+  if(opacity<=0f || !host.isAttachedToWindow)return
+  rect.setEmpty()
+  host.offsetDescendantRectToMyCoords(from.home,rect)
+  list.add(Go(sprite,x+rect.left,y+rect.top,size,tone,dark,opacity))
   postInvalidateOnAnimation()
  }
- val busy get()=list.isNotEmpty()
- /** Con trỏ vừa được báo: [x] ngang, [top] tới [bottom] dọc, tính theo màn hình. */
- fun aim(x:Float,top:Float,bottom:Float){
-  val g=list.lastOrNull()?:return
-  if(g.landed || (frameTime()-g.start)/1e9f>LENGTH*.5f)return
-  host.getLocationOnScreen(spot)
-  val line=(bottom-top).coerceIn(10*u,60*u)
-  g.gs=(line*.76f/g.sprite.size).coerceIn(.6f,1.7f)
-  // Con trỏ đã nằm sau từ và một dấu cách.
-  g.gx=x-spot[0]-(g.sprite.wide/2+g.sprite.size*.28f)*g.gs
-  g.gy=(top+bottom)/2-spot[1]
-  g.landed=true
-  // Ở quá mép trên của cửa sổ thì chỉ bay về hướng đó.
-  if(g.gy<8*u){
-   val k=((g.y-8*u)/max(1f,g.y-g.gy)).coerceIn(0f,1f)
-   g.gx=g.x+(g.gx-g.x)*k;g.gy=8*u;g.gs=g.size+(g.gs-g.size)*k
-  }
-  postInvalidateOnAnimation()
- }
- private fun soft(x:Float)=x*x*(3-2*x)
  override fun onDraw(c:Canvas){
-  if(list.isEmpty()){last=0L;return}
   val now=frameTime()
-  val dt=frameStep(last,now)
-  last=now
   val each=list.iterator()
   while(each.hasNext()){
    val g=each.next()
-   val t=(now-g.start)/1e9f/LENGTH
-   if(t>=1f){each.remove();continue}
-   g.tx.step(g.gx,34f,dt,.3f);g.ty.step(g.gy,34f,dt,.3f);g.ts.step(g.gs,34f,dt)
-   // Hai bóng mờ theo sau tạo vệt bay.
-   for(n in 2 downTo 0){
-    val q=t-n*.075f
-    if(q>0f || n==0)word(c,g,max(0f,q),when(n){0->1f;1->.2f;else->.09f},n==0)
-   }
+   val elapsed=(now-g.start).coerceAtLeast(0L)
+   if(!BerryRules.active(elapsed)){each.remove();continue}
+   val q=BerryRules.progress(elapsed/(BerryRules.DURATION_MS*1_000_000f))
+   c.save();c.translate(g.x,BerryRules.flightY(g.y,u,q));c.scale(g.size,g.size)
+   g.sprite.draw(c,g.tone,BerryRules.flightAlpha(g.opacity,q),g.dark,0f,.45f)
+   c.restore()
   }
-  if(list.isNotEmpty())postInvalidateOnAnimation() else last=0L
+  if(list.isNotEmpty())postInvalidateOnAnimation()
  }
- private fun word(c:Canvas,g:Go,t:Float,weight:Float,solid:Boolean){
-  val q=1-(1-t).pow(2.6f)
-  // Rời phím theo chiều thẳng đứng rồi mới lượn về phía con trỏ.
-  val bx=g.x;val by=min(g.y-26*u,(g.y+g.ty.x)/2)
-  val x=(1-q)*(1-q)*g.x+2*(1-q)*q*bx+q*q*g.tx.x
-  val y=(1-q)*(1-q)*g.y+2*(1-q)*q*by+q*q*g.ty.x
-  val s=g.size+(g.ts.x-g.size)*soft(q)
-  val out=1-soft(((t-.55f)/.45f).coerceIn(0f,1f))
-  val alpha=out*weight*(if(solid)1f else soft((t*5).coerceIn(0f,1f)))
-  c.save();c.translate(x,y);c.scale(s,s)
-  g.sprite.draw(c,Skin.blend(g.from,g.to,min(1f,t*6)),alpha,g.dark,if(solid)1-soft(q) else 0f,if(solid)(1-q)*.8f else 0f)
-  c.restore()
- }
- private companion object{const val LENGTH=.34f}
 }

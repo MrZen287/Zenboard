@@ -37,6 +37,27 @@ class TestViet {
   for(float[] a:path){int c=f.move(500+a[0]*2.75f,900-a[1]*2.75f,1000+(long)a[2]);if(c>0)turns[0]++;if(c<0)turns[1]++;}
   return f;
  }
+ /** Kéo cỡ bàn phím: dừng đúng giới hạn, lưu rồi đọc lại không đổi, bản lưu hỏng thì bỏ qua. */
+ static void sizes(){
+  var z=Sizes.INSTANCE;var random=new Random(7);
+  for(float gap:new float[]{1f,.55f,1.45f})for(int round=0;round<2000;round++){
+   int[] e=z.start(true,0,gap);
+   n++;if(!z.fits(e))fail++;
+   for(int step=0;step<6;step++){
+    var which=List.of(List.of(0),List.of(1),List.of(2),List.of(3),List.of(0,1),List.of(2,3)).get(random.nextInt(6));
+    int by=random.nextInt(20001)-10000;int[] next=z.move(e,which,by);
+    n++;if(!z.fits(next) || Math.abs(next[which.get(0)]-e[which.get(0)])>Math.abs(by))fail++;
+    // Các mép không kéo thì đứng yên.
+    for(int i=0;i<4;i++)if(!which.contains(i) && next[i]!=e[i])fail++;
+    n++;if(!Arrays.equals(z.edges(z.pack(next),true),next))fail++;
+    e=next;
+   }
+  }
+  n++;if(!Arrays.equals(z.move(new int[]{0,10000},List.of(0),99999),new int[]{4500,10000}))fail++;
+  n++;if(!Arrays.equals(z.start(false,20,1f),new int[]{2000,10000}) || !Arrays.equals(z.start(false,-22,1f),new int[]{0,7800}))fail++;
+  n++;if(z.edges("1,2",false)!=null || z.edges("a,b",false)!=null || z.edges(null,true)!=null || z.edges("0,10000",true)!=null)fail++;
+  n++;if(z.highest(850)!=119 || z.highest(100)!=30 || !z.screen(true,false,400).equals("Side") || !z.screen(true,true,400).equals("Float"))fail++;
+ }
  static void flicks(){
   int[] t=new int[2];
   checkPolicy(swipe(t,new float[]{0,8,60},new float[]{1,16,120},new float[]{1,26,200}).picks() && t[0]==1 && t[1]==0,"flick slow past the line");
@@ -70,6 +91,40 @@ class TestViet {
   };
   var english=new English(Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
   var s=new Suggest(lex,english,none);
+  var br=BerryRules.INSTANCE;
+  kotlin.jvm.functions.Function0<java.time.LocalDateTime> now=()->java.time.LocalDateTime.of(2026,2,3,7,5);
+  checkPolicy("03/02/2026".equals(br.expand("Ngdd","Ngđ",Map.of(),true,now,()->"test")),"date");
+  checkPolicy("07:05".equals(br.expand("thgdd","thgđ",Map.of(),true,now,()->"test")),"time");
+  checkPolicy("test".equals(br.expand("phbanr","phbanr",Map.of(),true,now,()->"test")),"Telex version");
+  checkPolicy(br.expand("ngdd","ngđ",Map.of("ngđ","custom"),true,now,()->"test")==null,"shown override");
+  checkPolicy(br.expand("ngdd","ngđ",Map.of("ngdd","custom"),true,now,()->"test")==null,"raw override");
+  checkPolicy(br.expand("ngdd","ngđ",Map.of(),false,now,()->"test")==null,"restricted");
+  checkPolicy(BerryRules.DURATION_MS==1000 && BerryRules.RISE_DP==80f && br.progress(0f)==0f && br.progress(.5f)==.5f && br.progress(1f)==1f,"flight");
+  checkPolicy(br.active(0L) && br.active(999999999L) && !br.active(1000000000L),"remove at 1s");
+  checkPolicy(Math.abs(br.progress(.25f)-.14644661f)<.00001f,"flight acceleration");
+  for(float density:new float[]{1f,2f,2.625f,3.5f}){
+   checkPolicy(br.flightY(430f,density,0f)==430f && br.flightY(430f,density,1f)==430f-80f*density,"80dp rise");
+   checkPolicy(br.flightY(430f,density,br.progress(.5f))==430f-40f*density,"midpoint");
+  }
+  for(float alpha:new float[]{0f,.25f,.8f,1f}){
+   checkPolicy(br.flightAlpha(alpha,0f)==alpha && br.flightAlpha(alpha,.5f)==alpha*.75f && br.flightAlpha(alpha,1f)==alpha*.5f,"match source alpha");
+  }
+  var trusted=Files.readAllLines(Path.of("src/main/assets/am-tiet.txt"));
+  var berryWords=Files.readAllLines(Path.of("src/main/assets/berry-vi.txt"));
+  var baseLex=new Lexicon(trusted,Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
+  int additional=0;
+  for(String w:berryWords){
+   checkPolicy(baseLex.known(w)==lex.known(w),"trust "+w);
+   if(!lex.supplemental(w))continue;
+   additional++;
+   String plain=java.text.Normalizer.normalize(w,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").replace('đ','d');
+   for(String context:List.of("","đi","tôi")){
+    var got=s.run(ask(plain,plain,model,true,context)).getCorrection();
+    checkPolicy(got==null || !lex.supplemental(got),"unexpected correction "+plain+" "+got);
+   }
+  }
+  checkPolicy(additional>0,"missing supplemental dictionary");
+  System.out.println("Berry trust checked="+berryWords.size()+" supplemental="+additional);
   checkPolicy(ask("kh","kh",model,false).equals(ask("kh","kh",model,false)),"same question is equal");
   var t=s.run(ask("kh","kh",model,false,"tôi"));
   checkPolicy("không".equals(t.getTips().get('o')) && t.getWords().isEmpty(),"suggest kh "+t.getTips());
@@ -179,7 +234,7 @@ class TestViet {
   System.out.printf(Locale.ROOT,"BENCH-CAU sentences=%d next_words=%d completions=%d%n",sentences,all.n,all.cn);
   benchShow("TOTAL",all);for(var e:cats.entrySet())benchShow(e.getKey(),e.getValue());
   // Mô phỏng đúng thứ tự ưu tiên của Board.fixed(): gõ tắt, bảng lỗi, rồi rà lỗi theo ngữ cảnh.
-  var lex=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
+  var lex=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")),Files.readAllLines(Path.of("src/main/assets/berry-vi.txt")));
   var english=new English(Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
   Own none=new Own(){
    public String fix(String w,boolean sure){return null;}
@@ -428,7 +483,7 @@ class TestViet {
   }
   // Hiển thị khi gõ: đ đứng một mình, móc gõ sau cùng, VNI.
   test(new Options(),"cuaw=cưa huuw=hưu muwoons=muốn thuaw=thưa tuaanf=tuần khuya=khuya");
-  var full=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
+  var full=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")),Files.readAllLines(Path.of("src/main/assets/berry-vi.txt")));
   for(String x:"lawms<nf=lằn ngu7o7i2<c5=ngược tru7o7c1<ng2=trường".split(" ")){
    var a=x.split("=");String got=typed(full,a[0],a[0].matches(".*[0-9].*"));n++;
    if(!got.equals(a[1])){fail++;System.out.println("resume "+x+" got "+got);}
@@ -439,9 +494,34 @@ class TestViet {
   n++;if(!"được".equals(Fixes.INSTANCE.getWords().get("đwuọc")))fail++;
   var speed=new TypingCadence();
   n++;if(speed.factor(100)!=1f || speed.factor(160)<=1f || speed.factor(1200)!=1f || speed.factor(1700)<.95f)fail++;
+  for(boolean split:new boolean[]{false,true})for(boolean second:new boolean[]{false,true}){
+   var rows=InputPolicy.INSTANCE.symbolRows(second,split);
+   checkPolicy(rows.size()==4,"symbol row count");
+   for(int i=0;i<4;i++){
+    var keys=new ArrayList<String>();float width=0;
+    for(String t:rows.get(i).split(" ")){
+     if(t.equals("|")){if(split)checkPolicy(width==5f || width==5.5f,"symbol split");continue;}
+     var parts=t.split(":=");width+=parts.length==1?1:Float.parseFloat(parts[1]);
+     keys.add(parts[0].replace("key",""));
+    }
+    checkPolicy(width==10f,"symbol width");
+    checkPolicy(i==3?keys.containsAll(List.of("ABC","grid","0","Space","↵")):
+     String.join("",keys.subList(5,8)).equals("123456789".substring(i*3,i*3+3)),"number block");
+   }
+  }
+  checkPolicy(Fixes.INSTANCE.batch("Homnay, khongbiet! @homnay https://x/khongbiet homnay1").getFirst().equals("Hôm nay, không biết! @homnay https://x/khongbiet homnay1"),"batch fixes");
+  checkPolicy(InputPolicy.INSTANCE.order("bad").equals("qwertyuiopasdfghjklzxcvbnm"),"invalid custom order");
+  checkPolicy(Objects.equals(InputPolicy.INSTANCE.correctedLetter("dung","đúng"),null),"ignore tone");
+  checkPolicy(Objects.equals(InputPolicy.INSTANCE.correctedLetter("xib","xin"),'n'),"key adaptation");
+  for(boolean half:new boolean[]{false,true})for(boolean page:new boolean[]{false,true}){
+   var pad=InputPolicy.INSTANCE.leftRows(page,half);
+   checkPolicy(pad.size()==4 && pad.get(0).contains("1 2 3") && pad.get(1).contains("4 5 6") && pad.get(2).contains("7 8 9") && pad.get(3).contains("0 Space"),"left pad");
+  }
+  checkPolicy("hoặc".equals(Fixes.INSTANCE.getWords().get("haowcj")) && "thương".equals(Fixes.INSTANCE.getWords().get("thươgn")),"mixed typos");
   n++;if(!InputPolicy.INSTANCE.liveCode(100,60099,0) || InputPolicy.INSTANCE.liveCode(100,60100,0) ||
     InputPolicy.INSTANCE.liveCode(100,100,100) || InputPolicy.INSTANCE.liveCode(100,99,0))fail++;
-  n++;if(!InputPolicy.INSTANCE.tools(List.of("edit","snip","▣","⚙"),false,false,true).equals(List.of("float","⋯")))fail++;
+  n++;if(!InputPolicy.INSTANCE.tools(List.of("edit","snip","▣","⚙"),false,false,true).equals(List.of("size","float","⋯")))fail++;
+  sizes();
   n++;if(!InputPolicy.INSTANCE.pinned("✓,mic,flag,edit").equals(List.of("edit")))fail++;
   n++;if(InputPolicy.INSTANCE.offset(.3f,12)!=0f || InputPolicy.INSTANCE.offset(.3f,30)!=.12f)fail++;
   n++;if(!InputPolicy.INSTANCE.protectedName("Laanh","anh") || !InputPolicy.INSTANCE.protectedName("iPhone",""))fail++;
@@ -570,7 +650,7 @@ class TestViet {
   n++;if(!opened.getHabits().equals(own.encode())||!"ko=không\na\\n=b".equals(opened.getPrefs().get("pairs"))||opened.getPrefs().containsKey("photo")){fail++;System.out.println("backup "+opened.getPrefs());}
   n++;try{Backup.INSTANCE.open(sealed,"sai");fail++;System.out.println("backup password");}catch(Exception e){if(!(e instanceof javax.crypto.AEADBadTagException))fail++;}
   n++;if(Backup.INSTANCE.open("không phải tệp sao lưu, chỉ là một đoạn chữ dài hơn mức tối thiểu".getBytes(),"x")!=null)fail++;
-  var typing=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
+  var typing=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")),Files.readAllLines(Path.of("src/main/assets/berry-vi.txt")));
   // Gõ xong chữ trơn rồi mới bỏ dấu, theo mọi thứ tự. Dấu < là phím xóa.
   for(String x:("duocdwj duocdjw duocwdj duocwjd duocjdw duocjwd dduocwj dduocjw dduowcwj duowwcdj duocwwjd dduwowcj uwowcs=ước uocwws=ước thuongwwf=thường nguoiwf=người muonwj=mượn vietej=việt tiengse=tiếng "+
     "ooooo=oooo eeeee<<=ee duocwjk=dượck duocwjk<=dược google<<<=goo boook=book khoongooo<<<=khong xooong=xoong mooocs=moóc vinfast=vinfast").split(" ")){
@@ -615,7 +695,13 @@ class TestViet {
    n++;var got=Phrase.INSTANCE.last(t[0],false);if(!got.equals(t[1])){fail++;System.out.println("phrase "+t[0]+" ["+got+"]");}}
   n++;if(!Phrase.INSTANCE.last("bcd mai di hoc",true).equals("mai di hoc")){fail++;System.out.println("phrase cut");}
   kotlin.jvm.functions.Function1<String,Boolean> viet=w->!model.same(w).isEmpty() || w.length()==1;
+  checkPolicy("không".equals(Fixes.INSTANCE.getWords().get("khônh")) && "bàn phím".equals(Fixes.INSTANCE.getWords().get("bànphím")),"new corrections");
+  var versions=ReleaseVersion.INSTANCE;
+  checkPolicy(versions.compare("v0.10.0","0.9.9")>0 && versions.compare("v0.9.0","0.9.0")==0 && versions.compare("v0.7.10","0.9.0")<0,"release order");
+  try{versions.compare("v0.9.1-beta","0.9.0");checkPolicy(false,"reject beta");}catch(IllegalArgumentException ok){}
   var restore=new Restore(model);
+  checkPolicy("tôi đang làm việc".equals(restore.mixed("toi ddang lam viec")),"mixed sentence "+restore.mixed("toi ddang lam viec"));
+  checkPolicy(restore.mixed("a@homnay.com https://ddang.net")==null,"preserve contacts");
   for(String x:"toi nay di|1;toi nay|0;tối nay đi ăn|0;toi nay di an không|1;let us meet tomorrow please|0;the quick brown fox|0;chieu nay hop luc 3 gio|1".split(";")){
    String[] t=x.split("\\|");n++;if((restore.bare(t[0],3) && Phrase.INSTANCE.viet(t[0],viet))!=t[1].equals("1")){fail++;System.out.println("bare "+x);}}
   for(String[] t:new String[][]{{"toi nay di an khong","tối nay đi ăn không"},{"MAI DI LAM","MAI ĐI LÀM"},{"mai 8h gap o quan ca phe www.abc.vn nhe ban@gmail.com","mai 8h gặp ở quán cà phê www.abc.vn nhé ban@gmail.com"},

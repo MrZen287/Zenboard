@@ -366,6 +366,7 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
   if(skin.paper!=null)background=skin.paper else setBackgroundColor(skin.ground)
   for(k in keys){
    k.background=skin.Key(k,special(k.tag as String),false,context.dp(3)*skin.gapX,context.dp(5)*skin.gapY*rowHeight/49f,context.dp(6).toFloat())
+   k.glassSpring=if(skin.kind==Skin.GLASS && !skin.eco)skin.spring else -1f
    k.press=press;k.halo=0;skin.glow(k)
   }
  }
@@ -377,16 +378,17 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
   for(row in rows){
    val l=LinearLayout(context)
    val side=if(row.startsWith("|")).5f else 0f
-   if(skin.kind==Skin.BERRY)l.background=Skin.Fret(d)
+
    if(side>0)l.addView(Space(context),LayoutParams(0,1,side))
    for(k in row.trim('|').split(" ")){
     val f=KeyFace(context,if(k in SPECIAL && k!="!#1")k else "",skin.dark).apply{
      tag=k;text=if(k=="_")"" else if(skin.kind==Skin.BERRY)k.uppercase() else k
      gravity=Gravity.CENTER;includeFontPadding=false;setTextColor(skin.ink)
       setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,(if(k=="!#1")14f else 19f)*(rowHeight/49f).coerceIn(.78f,1f))
-      if(skin.kind==Skin.BERRY && k.length==1 && rowHeight>=44)legend=Skin.alt[k[0]].orEmpty()
+      if(skin.kind==Skin.BERRY && k.length==1 && rowHeight>=32)legend=Skin.alt[k[0]].orEmpty()
       if(bare && legend.isEmpty() && k.length==1 && k[0] in 'a'..'z'){legend=InputPolicy.digit(k[0]);aside=true}
-      setPadding(0,if(legend.isEmpty())0 else context.dp(9),0,0)
+      if(legend.isNotEmpty() && rowHeight<44){compactLegend=true;setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,12f)}
+      setPadding(0,if(legend.isEmpty())0 else context.dp(if(compactLegend)7 else 9),0,0)
      if(haptics!=null)setOnTouchListener{v,e->
       when(e.actionMasked){
        MotionEvent.ACTION_DOWN->{

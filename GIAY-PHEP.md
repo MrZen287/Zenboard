@@ -14,3 +14,5 @@ Giấy phép MIT trong [LICENSE](LICENSE) chỉ áp dụng cho phần mã do tá
 Từ 0.7.6 không đóng gói keyprior.bin. Bảng phím Telex được dựng trong RAM từ tần suất của Zenboard và TelexSpell.
 
 Ai dùng lại Zenboard phải giữ các ghi công trên và tuân theo giấy phép riêng của từng phần.
+
+Danh sách berry-vi.txt có nguồn từ XT9/ALM3 của Nuance. Giấy phép MIT của mã Zenboard không cấp quyền phân phối lại danh sách này cho bên thứ ba.

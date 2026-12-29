@@ -23,3 +23,5 @@ Phần tần suất tiếng Anh:
 - wikipedia-word-frequency, Copyright (c) 2015 Ilya Semenov, MIT
 
 emoji.bin: VietTelex, từ Unicode emoji-test và CLDR, Unicode License v3, xem LICENSE-Unicode.txt
+
+berry-vi.txt — danh sách từ tiếng Việt trích từ từ điển XT9/ALM3 của Nuance, đã lọc và chuẩn hóa NFC. Không thuộc giấy phép MIT của Zenboard.

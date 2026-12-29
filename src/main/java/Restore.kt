@@ -20,6 +20,23 @@ class Restore(private val model:WordModel){
  }
  private fun clean(text:String)=skip.replace(text){" ".repeat(it.value.length)}
  /** Cả [text] sau khi thêm dấu, giữ hoa thường, dấu câu, khoảng trắng và từ đã có dấu. Null nếu không đổi gì. */
+ fun mixed(text:String):String?{
+  // Chỉ dùng khi người gõ yêu cầu sửa cả câu. Không đổi mã, tên miền, email.
+  val masked=clean(text)
+  val base=StringBuilder(text)
+  for(m in words.findAll(masked).toList().asReversed()){
+   val w=m.value
+   if(w.drop(1).any{it.isUpperCase()})continue
+   val replacement=when(w.lowercase()){
+    "ddang"->"đang"
+    "haowcj","thươgn","đwuọc","homnay","khongbiet"->Fixes.words[w.lowercase()]
+    else->null
+   }?:continue
+   base.replace(m.range.first,m.range.last+1,Viet.format(w,replacement))
+  }
+  val normalized=base.toString()
+  return line(normalized)?:normalized.takeIf{it!=text}
+ }
  fun line(text:String):String?{
   if(!Normalizer.isNormalized(text,Normalizer.Form.NFC))return null
   val out=StringBuilder(text)

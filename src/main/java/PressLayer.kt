@@ -70,7 +70,7 @@ class PressLayer(private val board:ViewGroup):View(board.context){
    val f=each.next()
    val age=(now-f.start)/1e9f
    if(f.kind==BUBBLE){if(!bubble(c,f,age,now))each.remove() else if(age<.2f || f.freed!=0L)busy=true;continue}
-   val t=age/(if(f.kind==SPARK).55f else .46f)
+   val t=age/when(f.kind){SPARK->.40f;GLOW->.21f;RIPPLE->.34f;else->.31f}
    if(t>=1f){each.remove();continue}
    busy=true
    paint(c,f,max(0f,t))
@@ -92,21 +92,28 @@ class PressLayer(private val board:ViewGroup):View(board.context){
      haloDark=dark;halo=RadialGradient(0f,0f,1f,intArrayOf(color,color and 0x66ffffff,color and 0xffffff),floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
     }
     val r=max(f.box.width().coerceAtMost(90*u),f.box.height())*(.6f+.35f*out)
-    spot.setScale(r,r);spot.postTranslate(f.x,f.box.centerY());halo!!.setLocalMatrix(spot)
-    fill.shader=halo;fill.alpha=(fade*.8f).toInt();c.drawCircle(f.x,f.box.centerY(),r,fill);fill.shader=null
+    val y=f.y.coerceIn(f.box.top,f.box.bottom)
+    spot.setScale(r,r);spot.postTranslate(f.x,y);halo!!.setLocalMatrix(spot)
+    fill.shader=halo;fill.alpha=(fade*.56f).toInt();c.drawCircle(f.x,y,r,fill);fill.shader=null
    }
    RIPPLE->for(n in 0..1){
     val q=(t-n*.16f)/.84f
     if(q>0f){
      line.shader=null;line.strokeWidth=(3.2f-2.2f*q)*u;line.color=if(dark)-1 else 0xff2f6bff.toInt();line.alpha=(200*(1-q)*(1-q)).toInt()
-     c.drawCircle(f.x,f.y,(6+58*(1-(1-q).pow(3)))*u,line)
+     val r=(4+40*(1-(1-q).pow(3)))*u
+     c.drawOval(f.x-r*1.12f,f.y-r*.86f,f.x+r*1.12f,f.y+r*.86f,line)
     }
    }
-   SPARK->for(n in 0 until 12){
-    val a=(n*30+f.seed*17)*PI.toFloat()/180
+   SPARK->for(n in 0 until 8){
+    val a=(n*45+f.seed*17)*PI.toFloat()/180
     val d=(14+((n*7+f.seed)%5)*6)*u*out
-    fill.color=hue(n*30f+f.seed*47);fill.alpha=fade
-    c.drawCircle(f.box.centerX()+cos(a)*d*1.25f,f.box.centerY()+sin(a)*d+22*u*t*t,(2.7f-1.7f*t)*u,fill)
+    fill.color=hue(165f+n*9f+(f.seed%5)*6);fill.alpha=fade
+    val x=f.box.centerX()+cos(a)*d*1.15f;val y=f.box.centerY()+sin(a)*d+14*u*t*t
+    val r=(2.3f-1.6f*t)*u
+    c.drawCircle(x,y,r,fill)
+    if(n%2==0){
+     fill.strokeWidth=r*.6f;c.drawLine(x-r*2,y,x+r*2,y,fill);c.drawLine(x,y-r*2,x,y+r*2,fill)
+    }
    }
    NEON->{
     val b=f.box;val h=f.seed*37f

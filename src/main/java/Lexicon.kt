@@ -33,8 +33,10 @@ object Marks {
  fun swapHook(s:String)=Normalizer.normalize(Normalizer.normalize(s,Normalizer.Form.NFD).map{when(it){'\u0309'->'\u0303';'\u0303'->'\u0309';else->it}}.joinToString(""),Normalizer.Form.NFC)
 }
 
-class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<String> = emptyList()){
+class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<String> = emptyList(),berry:List<String> = emptyList()){
+ private val berryRank=berry.withIndex().associate{it.value to it.index}
  private val dict=words.map{it.lowercase()}.filter{it.isNotEmpty()}.toHashSet().also{all->all.addAll(all.mapNotNull(Marks::modern))}
+ private val extra=berry.filterNot{it in dict}.groupBy{Marks.plain(it)}
  private val foreign=english.toHashSet()
  private val sorted=english.toTypedArray().apply{sort()}
  /** Phần đầu của một từ tiếng Anh có trong bảng. */
@@ -57,6 +59,7 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
  }
  fun words():Collection<String> =dict
  fun known(s:String)=s.lowercase() in dict
+ fun supplemental(s:String)=s.lowercase() in berryRank && !known(s)
  fun foreign(s:String)=s.lowercase() in foreign
  fun slang(s:String)=s.lowercase() in slang
 
@@ -121,7 +124,9 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
   }
   val found=out.filter{it in dict}
   val (first,rest)=found.partition{it in close}
-  return (ranked+first+if(model==null)rest else rest.sortedByDescending{model.chance(it,previous,before)})
+  val ordered=if(model==null)rest else rest.sortedWith(compareByDescending<String>{model.chance(it,previous,before)}.thenBy{berryRank[it]?:Int.MAX_VALUE})
+  // XT9 bổ sung lựa chọn thủ công, không mở rộng tập từ tin cậy cho tự sửa.
+  return (ranked+first+ordered+extra[p].orEmpty())
    .filter{it!=w}.take(5).map{Viet.format(value,it)}
  }
 
@@ -162,9 +167,9 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
   for(v in accents[Marks.plain(s)].orEmpty())if(s!=Marks.plain(s))offer(v,.6)
   // Lỗi trên từng phím. Đã xét bằng chỗ chạm rồi ([spelling]) thì bỏ qua.
   fun pick():String?{
-   val order=best.entries.sortedByDescending{it.value}
-   val top=order.firstOrNull()?:return null
-   val second=order.getOrNull(1)?.value?:0.0
+   val top=best.maxByOrNull{it.value}?:return null
+   var second=0.0
+   for((k,v) in best)if(k!=top.key && v>second)second=v
    if(top.value<(if(bold)2e-5 else 5e-5) || top.value<second*(if(bold)1.5 else 3.0))return null
    return Viet.format(raw,top.key)
   }

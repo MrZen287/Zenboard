@@ -353,8 +353,8 @@ def tools():
         time.sleep(4)
     sh("settings put global animator_duration_scale 1"); open_field()
     bar = int(k.top - k.row / 2 + 4 * d / 2.7125 - 22 * d)
-    spots = {n: int(1080 * (i + .5) / 5.145) for i, n in enumerate(("clip", "snip", "edit", "settings"))}
-    spots["more"] = int(1080 * 4.27 / 5.145)
+    spots = {n: int(1080 * (i + .5) / 6.145) for i, n in enumerate(("clip", "snip", "edit", "size", "settings"))}
+    spots["more"] = int(1080 * 5.27 / 6.145)
 
     def hold():
         x, y = k.pos[","]
@@ -449,6 +449,68 @@ def docked():
     sh("wm size 1080x2520"); time.sleep(3)
 
 
+def sizes(only=()):
+    """Kéo cỡ bàn phím ở màn hẹp, màn mở chia đôi, màn mở liền và khi nổi. Đọc cỡ đã lưu trong prefs."""
+    def saved(key):
+        m = re.search(rf'name="{key}"(?: value="([^"]*)"|>([^<]*)<)', sh(f"run-as {PKG} sh -c 'cat shared_prefs/*.xml'"))
+        return None if m is None else m.group(1) or m.group(2)
+
+    def drag(x1, y1, x2, y2):
+        sh(f"input swipe {int(x1)} {int(y1)} {int(x2)} {int(y2)} 700"); time.sleep(1.2)
+
+    def button(name):
+        """Nút trong cửa sổ bàn phím: uiautomator thường không thấy cửa sổ này nên trả về None."""
+        n = next((m for m in nodes(1) if (m.get("content-desc") or "").startswith(name)), None)
+        return None if n is None else center(n)
+
+    d = 420 / 160
+    for tag, w, h, screen in (("hep", 1080, 2520, "Closed"), ("rong", 1968, 2184, "Open")):
+        for mode in (("",) if tag == "hep" else ("chia", "lien")):
+            name = f"{tag}{mode}"
+            if only and name not in only:
+                continue
+            sh(f"wm size {w}x{h}"); time.sleep(3)
+            prefs(layoutOpen=1 if mode == "lien" else 0); open_field(); color = ground(f"co-{name}-nen")
+            k = Keys(w, h, 420); k.clear()
+            bar = int(k.top - k.row / 2 + 4 * d / 2.7125 - 22 * d)
+            x, y = k.pos[","]
+            sh(f"input swipe {x} {y} {x} {y} 700"); time.sleep(1); shot(f"co-{name}-0-thanh")
+            sh(f"input tap {int(w * 3.5 / 6.145)} {bar}"); time.sleep(1.5); shot(f"co-{name}-1-khung")
+            top = k.top - k.row * .55
+            drag(w * .25, top + 12 * d, w * .25, top - 500); shot(f"co-{name}-2-cao")
+            tall = int(saved(f"sizeRow{screen}") or 0); check(f"{name} kéo cao", tall, lambda v: v > 700)
+            # Phím đã chạm mức cao nhất thì mép trên thấp hơn chỗ thả tay, nên tính lại từ cỡ đã lưu.
+            foot = h - (170 if tag == "rong" else 145) / 2.7125 * d
+            drag(w * .25, foot - tall * d / 10 * 5 + 20 / 2.7125 * d + 12 * d, w * .25, h); shot(f"co-{name}-3-mong")
+            low = int(saved(f"sizeRow{screen}") or 0); check(f"{name} kéo mỏng hết cỡ", low, lambda v: 376 <= v <= 380)  # điểm ảnh làm tròn xuống
+            foot = h - (170 if tag == "rong" else 145) / 2.7125 * d
+            drag(w * .25, foot - 80 * d, w * .25, foot - 80 * d - 300); shot(f"co-{name}-4-nang")
+            check(f"{name} nâng lên", int(saved(f"sizeLift{screen}") or 0), lambda v: 105 <= v <= 123)
+            drag(w * .25, foot - 80 * d - 300, w * .25, h - 20); check(f"{name} hạ xuống hết", saved(f"sizeLift{screen}"), "0")
+            if mode:
+                key = f"sizeEdge{screen}" + ("Split" if mode == "chia" else "Full")
+                e = [513, 3753, 6247, 9487] if mode == "chia" else [0, 10000]
+                mid = foot - 5 * 38 * d * .5
+                drag(max(w * e[0] / 10000, 7 * d), mid, w * .1, mid); shot(f"co-{name}-5-mep")
+                got = [int(v) for v in (saved(key) or "0").split(",")]
+                check(f"{name} dời mép trái", got, lambda v: len(v) == len(e) and v[0] > e[0] + 300 and all(abs(i - j) <= 3 for i, j in zip(v[1:], e[1:])))
+                if mode == "chia":
+                    drag(w * .75, foot - 40 * d, w * .75 - 100, foot - 40 * d); shot(f"co-{name}-6-nua-phai")
+                    now = [int(v) for v in saved(key).split(",")]
+                    check("dời nửa phải, nửa trái đứng yên", now, lambda v: v[:2] == got[:2] and v[2] < got[2] and v[3] - v[2] == got[3] - got[2])
+            keep = (saved(f"sizeRow{screen}"), saved(f"sizeLift{screen}"))
+            other = (1968, 2184) if tag == "hep" else (1080, 2520)
+            sh("wm size %dx%d" % other); time.sleep(6)
+            check(f"{name} đổi màn khi đang chỉnh vẫn hiện bàn phím", ime_drawn(f"co-{name}-7-gap", color), True)
+            # Lớp chỉnh cỡ còn mở thì các chạm này không ra chữ.
+            k = Keys(*other, 420); k.clear(); k.tap("tieengs "); time.sleep(.6)
+            check(f"{name} đổi màn xong đã đóng lớp và gõ được", text().lower(), "tiếng ")
+            check(f"{name} đổi màn vẫn giữ cỡ đã kéo", (saved(f"sizeRow{screen}"), saved(f"sizeLift{screen}")), keep)
+            sh(f"wm size {w}x{h}"); time.sleep(6)
+            check(f"{name} về màn cũ vẫn hiện bàn phím", ime_drawn(f"co-{name}-8-ve", color), True)
+    sh("wm size 1080x2520"); time.sleep(3)
+
+
 def restart():
     """Tắt hẳn ứng dụng. Android bỏ chọn bàn phím bị tắt nên phải chọn lại."""
     sh(f"am force-stop {PKG}"); time.sleep(1)
@@ -520,6 +582,37 @@ def suite(tag, w, h, dpi):
     return k
 
 
+def touch_box():
+    """Hình bao vùng chạm của bàn phím theo hệ thống, None nếu không có."""
+    m = re.findall(r"touchable ?[Rr]egion=SkRegion\((.*?)\)\s*(?:\n|$|[a-z])", sh("dumpsys window InputMethod"))
+    r = [tuple(map(int, t)) for s in m for t in re.findall(r"\((\d+),(\d+),(\d+),(\d+)\)", s)]
+    return (min(t[0] for t in r), min(t[1] for t in r), max(t[2] for t in r), max(t[3] for t in r)) if r else None
+
+
+def picture(name):
+    from PIL import Image
+    shot(name)
+    return Image.open(f"{OUT}/{name}.png").convert("RGB")
+
+
+def ground(name):
+    """Màu nền bàn phím, lấy lúc chắc chắn nó đang hiện, để mọi bộ giao diện một màu đều dùng được."""
+    import collections
+    im = picture(name)
+    dots = collections.Counter(im.crop(touch_box()).resize((200, 100), 0).getdata())
+    return next(p for p, _ in dots.most_common() if min(p) < 250)
+
+
+def ime_drawn(name, color):
+    """Bàn phím thật sự có trên ảnh chụp. mInputShown vẫn đúng khi cửa sổ trong suốt nên không đủ để kết luận."""
+    im = picture(name)
+    w, h = im.size
+    box = touch_box() or (0, int(h * .7), w, h)
+    dots = list(im.crop(box).resize((200, 100), 0).getdata())
+    share = sum(max(abs(a - b) for a, b in zip(p, color)) <= 3 for p in dots) / len(dots)
+    return ime_seen(0) and share > .1
+
+
 def ime_seen(h):
     """Bàn phím đang hiện, theo trạng thái của hệ thống; không phụ thuộc màu nền hay bộ giao diện."""
     return "mInputShown=true" in sh("dumpsys input_method")
@@ -529,12 +622,12 @@ def folds():
     """Gập mở nhiều lần khi bàn phím đang hiện."""
     k = Keys(1080, 2520, 420)
     open_field(); k.clear(); k.tap("xin"); time.sleep(1)
-    check("trước khi gập có bàn phím", ime_seen(0), True)
+    color = ground("gap-nen")
+    check("trước khi gập có bàn phím", ime_drawn("gap-truoc", color), True)
     for i in range(6):
         size = "1968x2184" if i % 2 == 0 else "1080x2520"
         sh(f"wm size {size}"); time.sleep(6)
-        ok = ime_seen(0)
-        shot(f"gap-{i}")
+        ok = ime_drawn(f"gap-{i}", color)
         check(f"lần {i + 1} ({size}) bàn phím còn hiện", ok, True)
         if not ok:
             # Mở lại để lần sau vẫn thử được.
@@ -579,6 +672,8 @@ def main():
             return buttons()
         if sys.argv[2:] == ["tien-ich"]:
             tools(); return docked()
+        if sys.argv[2:3] == ["co"]:
+            return sizes(sys.argv[3:])  # thêm hep, rongchia hoặc ronglien để chỉ chạy một phần
         if sys.argv[2:] == ["gap-mo"]:
             return folds()
         if sys.argv[2:] == ["web"]:

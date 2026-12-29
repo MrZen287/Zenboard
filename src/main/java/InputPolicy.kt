@@ -43,16 +43,46 @@ object InputPolicy {
  }
  fun touchZone(wide:Boolean,split:Boolean,right:Boolean,key:String)=
   (if(wide)"inner" else "cover")+(if(split)"Split" else "Full")+(if(right)"R" else "L")+key
- val labels=linkedMapOf("▣" to "Bộ nhớ tạm","snip" to "Mẫu câu","edit" to "Chỉnh văn bản","⚙" to "Cài đặt",
+ val labels=linkedMapOf("▣" to "Bộ nhớ tạm","snip" to "Mẫu câu","edit" to "Chỉnh văn bản","size" to "Chỉnh cỡ bàn phím","⚙" to "Cài đặt",
    "float" to "Bàn phím nổi","tone" to "Thêm dấu","⌨" to "Chọn bàn phím")
+ const val QWERTY="qwertyuiopasdfghjklzxcvbnm"
+ fun order(value:String?)=value?.takeIf{it.length==26 && it.toSet()==QWERTY.toSet()}?:QWERTY
+ fun leftRows(second:Boolean,split:Boolean)=symbolRows(second,split).mapIndexed{i,row->
+  if(i==3){
+   if(split)"ABC:=1.5 , 0 Space | Space:=2 grid . ↵:=1.5" else "ABC:=1.5 , 0 Space:=3 grid . ↵:=1.5"
+  }else{
+   val keys=row.split(" ").reversed().toMutableList()
+   java.util.Collections.swap(keys,1,3)
+   if(i==2)java.util.Collections.swap(keys,0,keys.lastIndex)
+   keys.joinToString(" ")
+  }
+ }
+ fun correctedLetter(old:String,new:String):Char?{
+  val a=Marks.plain(old.lowercase());val b=Marks.plain(new.lowercase())
+  if(a.length!=b.length || b.length !in 2..32 || !b.all{it in 'a'..'z'})return null
+  return b.indices.singleOrNull{a[it]!=b[it]}?.let{b[it]}
+ }
+ fun symbolRows(second:Boolean,split:Boolean):List<String>{
+  val bottom=if(split)"ABC:=1.5 , grid Space:=2 | Space 0 . ↵:=1.5" else "ABC:=1.5 , grid Space:=3 0 . ↵:=1.5"
+  return if(second)listOf(
+   "=:=1.5 < > [ ] | 1 2 3 ×:=1.5",
+   "_:=1.5 \\ |key { } | 4 5 6 ÷:=1.5",
+   "2/2:=1.5 ^ ~key ₫ € | 7 8 9 ⌫:=1.5",bottom)
+  else listOf(
+   "!:=1.5 ? ( ) /key | 1 2 3 -:=1.5",
+   "@:=1.5 # % & ; | 4 5 6 +:=1.5",
+   "1/2:=1.5 * \" ' : | 7 8 9 ⌫:=1.5",bottom)
+ }
  fun liveCode(time:Long,now:Long,used:Long)=time>used && now-time in 0L until 60000L
  fun tools(pins:List<String>,tone:Boolean,picker:Boolean,more:Boolean):List<String>{
   val available=labels.keys.filter{(tone || it!="tone") && (picker || it!="⌨")}
-  val first=pins.filter{it in available}.ifEmpty{available.take(4)}
+  val first=pins.filter{it in available}.ifEmpty{available.take(PINS)}
   val extra=available-first.toSet()
   return if(extra.isEmpty())first else (if(more)extra else first)+"⋯"
  }
- fun pinned(value:String?)=value?.split(',')?.filter{it in labels}?.distinct()?.take(4)?:labels.keys.take(4)
+ /** Số nút ghim nhiều nhất trên thanh công cụ. */
+ const val PINS=5
+ fun pinned(value:String?)=value?.split(',')?.filter{it in labels}?.distinct()?.take(PINS)?:labels.keys.take(PINS)
 }
 
 /** Chỉ điều chỉnh độ phân tán trong bộ gợi ý. Không lưu lịch sử gõ. */

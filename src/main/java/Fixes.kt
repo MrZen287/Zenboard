@@ -2,10 +2,11 @@ package vn.labansung
 
 /** Lỗi hay gặp, đã biết chắc cách viết đúng. */
 object Fixes {
- val words=mapOf("đwuọc" to "được","khôgn" to "không","khongg" to "không","khogn" to "không","khoongg" to "không","ngừoi" to "người","ngườii" to "người","đựoc" to "được","dcọ" to "đọc","đươc" to "được","đượcc" to "được","tiếgn" to "tiếng","viêt" to "việt","chàoò" to "chào","thnaks" to "thanks","teh" to "the","adn" to "and",
+ val words=mapOf("đưco" to "được","đượv" to "được","đưọc" to "được","khônh" to "không","khôbg" to "không","khômg" to "không","ngườu" to "người","tiếnh" to "tiếng","bànbphím" to "bàn phím","bànphím" to "bàn phím","cảmơn" to "cảm ơn","bâygiờ" to "bây giờ","hômnay" to "hôm nay","khôngbiết" to "không biết","haowcj" to "hoặc","thươgn" to "thương","homnay" to "hôm nay","khongbiet" to "không biết","đwuọc" to "được","khôgn" to "không","khongg" to "không","khogn" to "không","khoongg" to "không","ngừoi" to "người","ngườii" to "người","đựoc" to "được","dcọ" to "đọc","đươc" to "được","đượcc" to "được","tiếgn" to "tiếng","viêt" to "việt","chàoò" to "chào","thnaks" to "thanks","teh" to "the","adn" to "and",
   "nghành" to "ngành","ngiệp" to "nghiệp","ngĩ" to "nghĩ","ngỉ" to "nghỉ","sẳn" to "sẵn","nhửng" to "những")
  // Cụm sai = cụm đúng. Chỉ gồm cụm mà cách viết sai không có nghĩa khác.
  private val phrases="""
+nghiem cuu=nghiên cứu
 củng không=cũng không;củng vậy=cũng vậy;củng được=cũng được;củng có=cũng có;củng muốn=cũng muốn;củng như=cũng như
 hổ trợ=hỗ trợ;trã lời=trả lời;gữi lại=gửi lại;chuyễn khoản=chuyển khoản;đăng kýy=đăng ký;ngày maii=ngày mai
 đới với=đối với;bổ xung=bổ sung;bổ xum=bổ sung;chia sẽ=chia sẻ;sữ dụng=sử dụng;xử dụng=sử dụng;xữ lý=xử lý;sử lý=xử lý;xữ lí=xử lí;sử lí=xử lí
@@ -26,6 +27,19 @@ vổ tay=vỗ tay;lổi lầm=lỗi lầm;xin lổi=xin lỗi;bị lổi=bị l�
 """.split(';','\n').map{it.trim()}.filter{it.count{c->c==' '}==2}.associate{it.substringBefore('=') to it.substringAfter('=')}
  // Viết tắt khi nhắn tin: chỉ gợi ý trên phím cách, không tự thay.
  private val teen="ko=không;k=không;kh=không;hok=không;hong=không;khum=không;dc=được;đc=được;đx=được;r=rồi;rùi=rồi;ròi=rồi;v=vậy;z=vậy;zậy=vậy;j=gì;gj=gì;m=mày;t=tao;mk=mình;mik=mình;mjk=mình;mh=mình;bn=bạn;pn=bạn;ng=người;ngta=người ta;mn=mọi người;mng=mọi người;cx=cũng;cg=cũng;vs=với;ms=mới;lm=làm;bt=biết;bik=biết;pjt=biết;bjt=biết;bh=bây giờ;h=giờ;nc=nói chuyện;nt=nhắn tin;tl=trả lời;ntn=như thế nào;nhma=nhưng mà;nma=nhưng mà;nhg=nhưng;nhưg=nhưng;nhg=nhưng;nh=nhiều;nhìu=nhiều;hnay=hôm nay;hqua=hôm qua;tgian=thời gian;tg=thời gian;đt=điện thoại;sdt=số điện thoại;sđt=số điện thoại;stk=số tài khoản;ck=chuyển khoản;kt=kiểm tra;ktra=kiểm tra;cv=công việc;cty=công ty;gđ=gia đình;gd=gia đình;trc=trước;trg=trong;thik=thích;thjk=thích;iu=yêu;yk=ý kiến;nek=nè;ngủ=ngủ;đag=đang;đg=đang;dag=đang;nhìu=nhiều;wa=quá;qá=quá;wá=quá;oy=rồi;thui=thôi;thoy=thôi;thg=thằng;ny=người yêu;ch=chưa;chx=chưa;cs=có;hs=học sinh;sv=sinh viên;gv=giáo viên;bb=tạm biệt;tks=cảm ơn;thks=cảm ơn;camon=cảm ơn;đki=đăng ký;dky=đăng ký;kqua=kết quả;qtrong=quan trọng;bthg=bình thường;bthuong=bình thường;bth=bình thường".split(';').filter{it.substringBefore('=')!=it.substringAfter('=')}.associate{it.substringBefore('=') to it.substringAfter('=')}
+ /** Chỉ thay cả từ, tránh đường dẫn, tài khoản, số hiệu và chữ hoa giữa từ. */
+ fun batch(text:String):Pair<String,Int>{
+  var changes=0
+  val output=Regex("""\S+""").replace(text){m->
+   val token=m.value
+   val w=token.trim('!',',','.',':',';','?','(',')','“','”','"')
+   if(w.isEmpty() || !w.all(Char::isLetter) || w.drop(1).any(Char::isUpperCase))return@replace token
+   val fixed=words[w.lowercase()]?:return@replace token
+   changes++
+   token.replaceFirst(w,Viet.format(w,fixed))
+  }
+  return output to changes
+ }
  fun teen(word:String)=teen[word.lowercase()]?.let{Viet.format(word,it)}
  val phraseCount get()=phrases.size
  fun phraseEntries()=phrases.entries.map{it.key to it.value}

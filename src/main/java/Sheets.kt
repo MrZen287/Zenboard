@@ -42,14 +42,14 @@ class EditPanel(ctx:Context,private val dark:Boolean,private val act:(String,Boo
 }
 
 /** Danh sách mẫu câu, chạm là dán. */
-class SnipPanel(ctx:Context,dark:Boolean,close:()->Unit,paste:(String)->Unit):LinearLayout(ctx){
+class SnipPanel(ctx:Context,dark:Boolean,close:()->Unit,scope:String,paste:(String)->Unit):LinearLayout(ctx){
  init{
   val ink=if(dark)0xfffafaff.toInt() else 0xff151519.toInt()
   orientation=VERTICAL;setPadding(ctx.dp(8),0,ctx.dp(8),ctx.dp(6))
   val head=LinearLayout(ctx).apply{gravity=Gravity.CENTER_VERTICAL}
   fun button(s:String,name:String,w:Float,f:()->Unit)=head.addView(TextView(ctx).apply{text=s;contentDescription=name;gravity=Gravity.CENTER;textSize=if(s.length==1)28f else 16f;includeFontPadding=false;setTextColor(ink);setOnClickListener{f()}},LayoutParams(0,-1,w))
   val edit={ctx.startActivity(Intent(ctx,Settings::class.java).putExtra("page","snips").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-  button("‹","Về bàn phím",.6f,close);button("Mẫu câu","Mẫu câu",2f){};button("Thêm, sửa","Thêm, sửa",1.2f,edit)
+  button("‹","Về bàn phím",.6f,close);button(if(scope.isEmpty())"Mẫu câu" else "Giữ để ghim","Mẫu câu",2f){};button("Thêm, sửa","Thêm, sửa",1.2f,edit)
   addView(head,LayoutParams(-1,ctx.dp(44)))
   val list=LinearLayout(ctx).apply{orientation=VERTICAL}
   addView(ScrollView(ctx).apply{isVerticalScrollBarEnabled=false;addView(list)},LayoutParams(-1,0,1f))
@@ -57,9 +57,23 @@ class SnipPanel(ctx:Context,dark:Boolean,close:()->Unit,paste:(String)->Unit):Li
    list.removeAllViews()
    if(Snips.items.isEmpty())list.addView(TextView(ctx).apply{
     text="Chưa có mẫu câu nào.\nChạm vào đây để thêm số tài khoản, địa chỉ, câu trả lời hay dùng.";gravity=Gravity.CENTER;textSize=15f;setTextColor(ink);alpha=.75f;setPadding(ctx.dp(20),ctx.dp(44),ctx.dp(20),ctx.dp(20));setOnClickListener{edit()}},LayoutParams(-1,-2))
-   for(s in Snips.items)list.addView(LinearLayout(ctx).apply{
+   val prefs=ctx.prefs()
+   fun pin(s:Snip)="pinned.$scope."+InputPolicy.appId("",s.text)
+   fun pinned(s:Snip)=scope.isNotEmpty() && prefs.getBoolean(pin(s),false)
+   val rows=Snips.items.sortedByDescending{pinned(it)}
+   for(s in rows)list.addView(LinearLayout(ctx).apply{
     orientation=VERTICAL;background=round(if(dark)0x24ffffff else 0xe6ffffff.toInt(),ctx.dp(15));setPadding(ctx.dp(14),ctx.dp(9),ctx.dp(14),ctx.dp(10))
-    if(s.name.isNotBlank())addView(TextView(ctx).apply{text=s.name;textSize=12.5f;setTextColor(if(dark)0xff9fcaff.toInt() else 0xff2460a9.toInt());typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)})
+    val title=TextView(ctx).apply{text=(if(pinned(s))"★  " else "")+s.name;textSize=12.5f;setTextColor(if(dark)0xff9fcaff.toInt() else 0xff2460a9.toInt());typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)}
+    title.visibility=if(title.text.isBlank())GONE else VISIBLE
+    addView(title)
+    if(scope.isNotEmpty())setOnLongClickListener{
+     val now=!pinned(s)
+     prefs.edit().putBoolean(pin(s),now).apply()
+     title.text=(if(now)"★  " else "")+s.name
+     title.visibility=if(title.text.isBlank())GONE else VISIBLE
+     android.widget.Toast.makeText(ctx,if(now)"Đã ghim cho ứng dụng này" else "Đã bỏ ghim",android.widget.Toast.LENGTH_SHORT).show()
+     true
+    }
     addView(TextView(ctx).apply{text=s.text;textSize=16f;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;setTextColor(ink)})
     setOnClickListener{paste(s.text)}
    },LayoutParams(-1,-2).apply{topMargin=ctx.dp(3);bottomMargin=ctx.dp(3)})

@@ -114,7 +114,7 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
       val seen=ramp(t,800,1000)*(1-ramp(t,2450,2600))
       hint("i","khi",seen);hint("a","khá",seen)
       val rise=44*ramp(t,1600,2100)
-      if(t<2450)hint("o","không",ramp(t,800,1000),rise) else fly("không",(t-2450)/320f,"o",44f)
+      if(t<2450)hint("o","không",ramp(t,800,1000),rise) else fly("không",(t-2450).toFloat()/BerryRules.DURATION_MS,"o",44f)
       touch("o",t,1350,2450,0f,-rise)
      }
      t<7200->{
@@ -321,12 +321,10 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
   val r=at(tag);val q=(rise/20).coerceIn(0f,1f)
   words.add(Word(s,r.exactCenterX(),r.top+6*u-(rise+16*q)*u,12*u*(1+.5f*q),q,alpha))
  }
- /** Từ vừa chọn bay từ trên phím [tag] tới chỗ con trỏ. */
  fun fly(s:String,q:Float,tag:String,rise:Float){
   if(q>=1f)return
-  val r=at(tag);val e=1-(1-q).pow(2.4f)
-  val x=r.exactCenterX();val y=r.top+6*u-(rise+16)*u
-  words.add(Word(s,x+(16*u+ink.measureText(text)+18*u-x)*e,y+(TEXT*u-y)*e,18*u*(1-.1f*e),1f,1-ramp((q*100).toInt(),70,100)))
+  val r=at(tag);val e=BerryRules.progress(q)
+  words.add(Word(s,r.exactCenterX(),BerryRules.flightY(r.top+6*u-(rise+16)*u,u,e),18*u,1f,BerryRules.flightAlpha(1f,e)))
  }
  fun pill(tag:String,s:String){badge=s;badgeKey=tag}
 

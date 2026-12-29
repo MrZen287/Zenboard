@@ -1,4 +1,17 @@
-# Zenboard 0.7.10
+# Zenboard 0.9.2
+
+Trong Giới thiệu, nhấn Kiểm tra cập nhật để so sánh với bản phát hành ổn định trên GitHub. Chỉ khi bấm nút, Zenboard mới truy vấn API công khai. GitHub nhận địa chỉ IP và thông tin yêu cầu mạng, không nhận văn bản đã gõ. Nếu có bản mới, nút tải mở trình duyệt. Kiểm tra và cài đặt là hai thao tác riêng.
+
+
+Mở Rung và hiệu ứng để bật âm thanh, chọn một trong mười âm tự tạo và chỉnh âm lượng. Âm phím mặc định tắt.
+
+Giao diện → Kính lỏng có Crystal, Frosted, Obsidian. Điều chỉnh độ mờ, khúc xạ, ánh viền, độ đàn hồi và độ trong. Dynamic dùng màu biểu tượng ứng dụng. Tự giảm hiệu ứng khi tiết kiệm pin.
+
+Trong Bố cục, bật chọn chữ bằng cách giữ Space, kéo thả chữ, nới phím hay gõ nhầm, hoặc bật bố cục riêng từng ứng dụng. Trong Chỉnh cỡ, bấm Kiểu để chuyển bố cục của ứng dụng. Trong Mẫu câu, nhấn giữ một mẫu để ghim lên đầu khi mở lại ở ứng dụng đó.
+
+Chỉnh văn bản → Rà lỗi cho phép sửa nhiều lỗi đã biết. Dùng Thêm dấu để sửa câu trộn chữ Telex và không dấu. Nhấn xóa ngay để hoàn tác.
+
+Bật Bố cục → Cụm số 3 × 4 rồi chạm !#1. Phím 1234 chuyển qua lại giữa hai bố cục. ABC trở về chữ.
 
 Ghi phím báo lỗi mặc định tắt. Chỉ theo dõi bộ nhớ tạm khi bàn phím hiện ở ô thông thường.
 
@@ -17,6 +30,7 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 - Gõ xong từ như sinh nhật, cà phê, cảm ơn thì dải từ gợi ý có thêm emoji hợp nghĩa (khi từ gợi ý hiện trên thanh). Chạm để chèn sau chữ.
 - Gõ phép tính rồi dấu bằng, như 250k x 3 =, thì hiện kết quả để chạm chèn vào. Số viết kiểu Việt Nam: chấm ngăn nghìn, phẩy thập phân.
 - Gõ không dấu từ ba từ trở lên thì hiện nút Thêm dấu cho cả câu, cũng có trong thanh công cụ. Bấm xóa ngay sau đó để trả lại.
+- Nút Chỉnh cỡ bàn phím trên thanh công cụ: kéo mép trên để cao hay thấp, kéo giữa phím để nâng hạ, khi mở máy thì kéo các mép dọc để dời hai bên phím. Màn gập, màn mở, màn ngang và bàn phím nổi nhớ cỡ riêng. Mã nằm trong Sizes.kt (giới hạn) và Resizer.kt (lớp phủ).
 - Trong ô email, gõ tên thì hiện @gmail.com, @yahoo.com… Trong ô địa chỉ web, gõ tên trang thì hiện .com, .vn, .com.vn. Gõ nhầm như gmial.con thì mời gmail.com. Chạm mới chèn, bấm xóa ngay sau đó để trả lại.
 - Email và trang web bạn gõ trọn được nhớ trên máy, lần sau gõ vài chữ đầu là hiện lại. Giữ gợi ý để quên.
 - Nhập số điện thoại, địa chỉ nhà và dòng hay dùng trong Cài đặt, trang Mẫu câu. Gõ ba ký tự đầu, không cần dấu, thì hiện nguyên dòng. Ô điện thoại còn trống thì mời sẵn số.
@@ -43,7 +57,7 @@ Chế độ tự động dùng chiều rộng từ 600 dp để chia đôi. Ch�
 
 ## Giao diện
 
-Ba bộ: Samsung, Nhịp (luôn tối, giữ phím chữ để gõ ký hiệu phụ) và Pha lê. Có thể đặt ảnh nền, ảnh được chép vào vùng riêng của ứng dụng, và chỉnh độ trong, hình dáng, khoảng cách của nút, chín kiểu hiệu ứng khi bấm. Từ gợi ý nằm trên phím, trên thanh hoặc cả hai; thêm tối đa hai chữ khi đủ chắc chắn. Nút Kiểm tra cập nhật chỉ mở trang Releases trong trình duyệt, ứng dụng không có quyền vào mạng. Tên gói vẫn là vn.labansung để cài đè được.
+Ba bộ: Samsung, Berry (luôn tối, giữ phím chữ để gõ ký hiệu phụ) và Kính lỏng. Có thể đặt ảnh nền, ảnh được chép vào vùng riêng của ứng dụng, và chỉnh độ trong, hình dáng, khoảng cách của nút, chín kiểu hiệu ứng khi bấm. Từ gợi ý nằm trên phím, trên thanh hoặc cả hai; thêm tối đa bốn chữ khi đủ chắc chắn. Banner Ứng dụng nhà Zen (Zalo Zen, Zép Lào, ZenBook) mở trang tải bằng trình duyệt, bấm × để thu gọn. Tên gói vẫn là vn.labansung để cài đè được.
 
 ## Kiểm chứng và giới hạn
 
