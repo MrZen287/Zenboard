@@ -511,6 +511,70 @@ def sizes(only=()):
     sh("wm size 1080x2520"); time.sleep(3)
 
 
+def film(name, seconds, act):
+    """Quay màn hình trong lúc làm [act], vì hiệu ứng ngắn hơn thời gian chụp một ảnh."""
+    rec = subprocess.Popen(["adb", "shell", f"screenrecord --bit-rate 16000000 --time-limit {seconds} /sdcard/{name}.mp4"])
+    time.sleep(1.5)
+    act()
+    rec.wait(timeout=60); time.sleep(1)
+    subprocess.run(["adb", "pull", f"/sdcard/{name}.mp4", f"{OUT}/{name}.mp4"], capture_output=True)
+
+
+def moi():
+    """Bản 0.9.6: vuốt xuống mở ký tự đặc biệt, chữ tan biến, Mời Zen cafe."""
+    w = 1080
+    k = Keys(w, 2520, 420)
+    open_field(); k.clear()
+    k.tap("xin chafo ")
+    check("gõ xin chào", text(), "Xin chào ")
+
+    def down(c):
+        x, y = k.pos[c]
+        sh(f"input motionevent DOWN {x} {y};" + ";".join(f"input motionevent MOVE {x} {int(y + k.row * i / 6)}" for i in range(1, 7)) + f";input motionevent UP {x} {int(y + k.row)}")
+        time.sleep(1)
+
+    for c in "qgmp":
+        open_field(); k.clear(); shot(f"moi-1-{c}-truoc")
+        down(c)
+        shot(f"moi-1-{c}-lan-1")
+        # Hàng trên của trang đầu là số hoặc dấu, chạm vào không được ra chữ cái.
+        k.tap("q"); time.sleep(.5)
+        check(f"vuốt xuống ở {c} ra ký tự đặc biệt", text().strip(), lambda t: len(t) == 1 and not t.isalpha())
+    open_field(); k.clear()
+    for i in range(1, 4):
+        down("g"); shot(f"moi-1-vong-{i}")
+
+    open_field(); k.clear(); k.tap("hoom nay trowif ddepj quas ")
+    x, y = k.pos["<"]
+
+    def erase():
+        sh(f"input motionevent DOWN {x} {y};" + ";".join(f"input motionevent MOVE {int(x - w * .04 * i)} {y}" for i in range(1, 13)))
+        shot("moi-2-dang-keo")
+        sh(f"input motionevent UP {int(x - w * .48)} {y}")
+
+    before = text()
+    film("moi-2-tan-chu", 9, erase)
+    check("kéo phím xóa làm mất chữ", text().strip(), lambda t: len(t) < len(before.strip()))
+    shot("moi-2-sau")
+
+    sh(f"am start -W -n {PKG}/vn.labansung.Settings --activity-clear-task --es page about"); time.sleep(3)
+    n = None
+    for i in range(8):
+        n = next((n for n in nodes() if "cafe" in (n.get("text", "") + n.get("content-desc", "")).lower()), None)
+        if n is not None:
+            break
+        sh("input swipe 500 1900 500 1000 300"); time.sleep(1)
+    check("thấy mục Mời Zen cafe", n is not None, True)
+    if n is not None:
+        shot("moi-3-cafe-muc")
+        cx, cy = center(n); sh(f"input tap {cx} {cy}"); time.sleep(2.5); shot("moi-3-cafe-mo")
+        seen = " | ".join(m.get("text", "") for m in nodes() if m.get("text"))
+        check("cafe có số tài khoản", seen, lambda t: "35333333333" in t.replace(" ", ""))
+        copy = next((m for m in nodes() if m.get("text") == "Chép STK"), None)
+        if copy is not None:
+            cx, cy = center(copy); sh(f"input tap {cx} {cy}"); time.sleep(.6); shot("moi-3-cafe-chep")
+
+
 def restart():
     """Tắt hẳn ứng dụng. Android bỏ chọn bàn phím bị tắt nên phải chọn lại."""
     sh(f"am force-stop {PKG}"); time.sleep(1)
@@ -661,9 +725,12 @@ def main():
     sh("wm size 1080x2520; wm density 420"); time.sleep(3)
     sh("settings put global hide_error_dialogs 1")
     sh("logcat -c")
+    prefs()  # lần mở đầu tiên hiện phần hướng dẫn che ô gõ thử
     try:
         if sys.argv[2:] == ["giao-dien"]:
             return looks()
+        if sys.argv[2:] == ["moi"]:
+            moi(); return clips("hep", 1080, Keys(1080, 2520, 420), 420)
         if sys.argv[2:] == ["hoc"]:
             return learns()
         if sys.argv[2:] == ["an-so"]:

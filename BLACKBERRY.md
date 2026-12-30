@@ -1,4 +1,7 @@
-# BlackBerry Keyboard 4.1904.3.16701 và Zenboard 0.9.5
+# BlackBerry Keyboard 4.1904.3.16701 và Zenboard
+
+> Cập nhật 0.9.6: đã gỡ bỏ bộ dự đoán XT9/ALM3 của Nuance (file .so và mô hình lấy từ APK BlackBerry). Giao diện Berry (bố cục bốn hàng, thanh công cụ và thao tác vuốt) vẫn giữ nguyên; chỉ bỏ máy dự đoán của Nuance, bộ gõ và tự sửa dùng engine riêng của Zenboard. Phần "Phạm vi XT9" bên dưới chỉ còn để tham khảo lịch sử.
+
 
 Nguồn đối chiếu là APK offline do người dùng gửi, gói com.blackberry.keyboard.mod. Máy ảo Android API 37, 1080 × 2400, 420 dpi, chế độ máy bay. Dùng ô tìm kiếm Settings để đối chiếu bàn phím cảm ứng. Tên tính năng tìm thấy trong tài nguyên không bảo đảm mọi ngôn ngữ hoặc máy đều bật được.
 

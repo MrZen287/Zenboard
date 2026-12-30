@@ -60,11 +60,6 @@ class TestViet {
  }
  static void flicks(){
   int[] t=new int[2];
-  checkPolicy(InputPolicy.xtVote("trogn","trogn","trong").equals("trong"),"XT9 swap");
-  checkPolicy(InputPolicy.xtVote("xinn","xinn","xin").equals("xin"),"XT9 duplicate");
-  checkPolicy(InputPolicy.xtVote("xni","xin","xịn").equals("xni"),"XT9 conflict");
-  checkPolicy(InputPolicy.xtVote("xni","xin","xin").equals("xin"),"XT9 consensus");
-  checkPolicy(InputPolicy.xtVote("chào","chào","hào").equals("chào"),"XT9 unrelated");
   checkPolicy(swipe(t,new float[]{0,8,60},new float[]{1,16,120},new float[]{1,26,200}).picks() && t[0]==1 && t[1]==0,"flick slow past the line");
   checkPolicy(!swipe(new int[2],new float[]{0,8,100},new float[]{0,15,300}).picks(),"flick short and slow is a tap");
   checkPolicy(swipe(new int[2],new float[]{0,6,10},new float[]{0,14,22}).picks(),"flick short but quick");
@@ -126,30 +121,6 @@ class TestViet {
      checkPolicy(br.flightY(430f,density,prev)==430f-64f*density,"64dp");
    }
   }
-  var prior=ask("","",model,true,"xin");
-  var baseTips=new Tips(prior,Map.of('c',"chào"),Map.of('c',"chào"),null,List.of(),true,null);
-  var combined=AlmRank.INSTANCE.merge(baseTips,List.of("lỗi","chào","cảm ơn","hỏi",".","xin"));
-  checkPolicy("lỗi".equals(combined.getTips().get('l')) && "chào".equals(combined.getTips().get('c')),"ALM3 blend");
-  checkPolicy(!combined.getTips().containsKey('x') && combined.getCorrection()==null && combined.getChecked(),"ALM3 no echo or replacement");
-  var partial=new Tips(ask("kh","kh",model,true,"tôi"),Map.of(),Map.of(),"test",List.of(),true,"test");
-  var match=AlmRank.INSTANCE.merge(partial,List.of("tôi","không","đang","khá"));
-  checkPolicy("không".equals(match.getTips().get('o')) && !match.getTips().containsValue("tôi") && "test".equals(match.getRepair()),"ALM3 prefix");
-  var trusted=Files.readAllLines(Path.of("src/main/assets/am-tiet.txt"));
-  var berryWords=Files.readAllLines(Path.of("src/main/assets/berry-vi.txt"));
-  var baseLex=new Lexicon(trusted,Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
-  int additional=0;
-  for(String w:berryWords){
-   checkPolicy(baseLex.known(w)==lex.known(w),"trust "+w);
-   if(!lex.supplemental(w))continue;
-   additional++;
-   String plain=java.text.Normalizer.normalize(w,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").replace('đ','d');
-   for(String context:List.of("","đi","tôi")){
-    var got=s.run(ask(plain,plain,model,true,context)).getCorrection();
-    checkPolicy(got==null || !lex.supplemental(got),"unexpected correction "+plain+" "+got);
-   }
-  }
-  checkPolicy(additional>0,"missing supplemental dictionary");
-  System.out.println("Berry trust checked="+berryWords.size()+" supplemental="+additional);
   checkPolicy(ask("kh","kh",model,false).equals(ask("kh","kh",model,false)),"same question is equal");
   var t=s.run(ask("kh","kh",model,false,"tôi"));
   checkPolicy("không".equals(t.getTips().get('o')) && t.getWords().isEmpty(),"suggest kh "+t.getTips());
@@ -259,7 +230,7 @@ class TestViet {
   System.out.printf(Locale.ROOT,"BENCH-CAU sentences=%d next_words=%d completions=%d%n",sentences,all.n,all.cn);
   benchShow("TOTAL",all);for(var e:cats.entrySet())benchShow(e.getKey(),e.getValue());
   // Mô phỏng đúng thứ tự ưu tiên của Board.fixed(): gõ tắt, bảng lỗi, rồi rà lỗi theo ngữ cảnh.
-  var lex=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")),Files.readAllLines(Path.of("src/main/assets/berry-vi.txt")));
+  var lex=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
   var english=new English(Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
   Own none=new Own(){
    public String fix(String w,boolean sure){return null;}
@@ -454,6 +425,14 @@ class TestViet {
    try{return Files.newInputStream(Path.of("src/main/assets",name));}
    catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
   });
+  // Bảng nén phải trả lại đúng từng hàng của bảng chữ gốc.
+  for(String line:Files.readAllLines(Path.of("too/du-lieu/next-vi.txt"))){
+   if(line.isEmpty())continue;
+   int tab=line.indexOf('\t');
+   n++;
+   if(!line.substring(tab+1).equals(model.dump(line.substring(0,tab)))){fail++;System.out.println("bảng nén sai hàng "+line.substring(0,tab));}
+  }
+  for(String none:new String[]{"qwzx","được qwzx","qwzx được"}){n++;if(model.dump(none)!=null){fail++;System.out.println("bảng nén có hàng lạ "+none);}}
   var plain=new Guess(model,null,"",w->true);
   for(String sample:"khong=không tieng=tiếng khogn=không toi=tôi".split(" ")){
    var a=sample.split("=");
@@ -508,7 +487,7 @@ class TestViet {
   }
   // Hiển thị khi gõ: đ đứng một mình, móc gõ sau cùng, VNI.
   test(new Options(),"cuaw=cưa huuw=hưu muwoons=muốn thuaw=thưa tuaanf=tuần khuya=khuya");
-  var full=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")),Files.readAllLines(Path.of("src/main/assets/berry-vi.txt")));
+  var full=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
   for(String x:"lawms<nf=lằn ngu7o7i2<c5=ngược tru7o7c1<ng2=trường".split(" ")){
    var a=x.split("=");String got=typed(full,a[0],a[0].matches(".*[0-9].*"));n++;
    if(!got.equals(a[1])){fail++;System.out.println("resume "+x+" got "+got);}
@@ -678,7 +657,7 @@ class TestViet {
   n++;if(!opened.getHabits().equals(own.encode())||!"ko=không\na\\n=b".equals(opened.getPrefs().get("pairs"))||opened.getPrefs().containsKey("photo")){fail++;System.out.println("backup "+opened.getPrefs());}
   n++;try{Backup.INSTANCE.open(sealed,"sai");fail++;System.out.println("backup password");}catch(Exception e){if(!(e instanceof javax.crypto.AEADBadTagException))fail++;}
   n++;if(Backup.INSTANCE.open("không phải tệp sao lưu, chỉ là một đoạn chữ dài hơn mức tối thiểu".getBytes(),"x")!=null)fail++;
-  var typing=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")),Files.readAllLines(Path.of("src/main/assets/berry-vi.txt")));
+  var typing=new Lexicon(Files.readAllLines(Path.of("src/main/assets/am-tiet.txt")),Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
   // Gõ xong chữ trơn rồi mới bỏ dấu, theo mọi thứ tự. Dấu < là phím xóa.
   for(String x:("duocdwj duocdjw duocwdj duocwjd duocjdw duocjwd dduocwj dduocjw dduowcwj duowwcdj duocwwjd dduwowcj uwowcs=ước uocwws=ước thuongwwf=thường nguoiwf=người muonwj=mượn vietej=việt tiengse=tiếng "+
     "ooooo=oooo eeeee<<=ee duocwjk=dượck duocwjk<=dược google<<<=goo boook=book khoongooo<<<=khong xooong=xoong mooocs=moóc vinfast=vinfast").split(" ")){

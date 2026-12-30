@@ -2,8 +2,8 @@
    Derived tables under CC BY-SA 4.0. See assets/LICENSES-data.txt. */
 const fs=require('node:fs'),crypto=require('node:crypto')
 const inputs={}
-function read(name){
- const s=fs.readFileSync('src/main/assets/'+name,'utf8').replace(/\r/g,'')
+function read(name,dir='src/main/assets/'){
+ const s=fs.readFileSync(dir+name,'utf8').replace(/\r/g,'')
  inputs[name]=crypto.createHash('sha256').update(s).digest('hex')
  return s.trimEnd().split('\n')
 }
@@ -18,7 +18,7 @@ function key(w){
  }
  return s+tone
 }
-const [root,...rest]=read('next-vi.txt'),en=read('en-common.txt')
+const [root,...rest]=read('next-vi.txt','too/du-lieu/'),en=read('en-common.txt')
 const split=s=>s.split(' ').map(p=>p.split(':'))
 const freq=new Map(split(root.split('\t')[2]).map(([w,n])=>[w,+n]))
 const vi=new Map(),common=new Set(),scores=new Map(),pairs=new Set()

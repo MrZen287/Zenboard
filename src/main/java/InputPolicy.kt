@@ -1,19 +1,6 @@
 package vn.labansung
 
 object InputPolicy {
- // A lone XT9 vote can only repair a transposition or accidental double tap.
- @JvmStatic fun xtVote(original:String,local:String,candidate:String?):String{
-  val x=candidate?.lowercase()?:return local
-  val w=original.lowercase()
-  if(x==w || x.length<3 || !x.all(Char::isLetter))return local
-  if(!local.equals(original,true))return if(local.equals(x,true))local else original
-  val i=w.indices.firstOrNull{it>=x.length || w[it]!=x[it]}?:return original
-  val swap=w.length==x.length && i+1<w.length &&
-   w[i]==x[i+1] && w[i+1]==x[i] && w.drop(i+2)==x.drop(i+2)
-  val repeat=w.length==x.length+1 && i>0 && w[i]==w[i-1] && w.removeRange(i,i+1)==x
-  return if(swap || repeat)Viet.format(original,x) else original
- }
-
  fun protectedName(raw:String,previous:String)=raw.drop(1).any{it.isUpperCase()} ||
   (raw.firstOrNull()?.isUpperCase()==true && previous.isNotBlank())
 

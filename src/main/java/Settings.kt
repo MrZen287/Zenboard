@@ -590,9 +590,6 @@ class Settings:Activity(){
   val spell=on("spell");val learn=on("personal")
   Card(b,"Gợi ý").apply{
    toggle("spell","Gợi ý từ và tự sửa","Vuốt lên phím có gợi ý để chọn từ",true)
-   toggle("alm3","Dự đoán tiếng Việt ALM3","Kết hợp mô hình BlackBerry với Zenboard ngay trên máy. Bỏ qua ô nhập riêng tư và ô tắt gợi ý.",true,spell)
-   toggle("xtCorrect","Tự sửa với XT9","Ưu tiên khi hai bộ sửa đồng ý. XT9 có thể sửa lỗi đảo hoặc lặp chữ.",true,spell)
-   toggle("xtLearn","Học cách gõ với XT9","Cần bật ALM3 và học cá nhân. Lưu riêng theo màn hình trên máy, không mã hóa riêng và không sao lưu.",true,spell)
    choice("hintPlace","Từ gợi ý hiện ở","Trên phím","Trên thanh","Cả hai",note="Thanh nằm phía trên bàn phím, cùng chỗ với thanh dán. Chạm một từ để chọn.",needs=spell)
    toggle("phrase","Gợi ý cả cụm","Thêm tối đa bốn chữ sau từ gợi ý khi đủ chắc chắn",true,spell)
    toggle("enTips","Gợi ý từ tiếng Anh","Hiện khi nhận ra bạn đang gõ tiếng Anh",true,spell)
@@ -605,10 +602,10 @@ class Settings:Activity(){
    toggle("space","Tự thêm dấu cách sau dấu câu")
   }
   Card(b,"Học từ bạn").apply{
-   toggle("personal","Học theo thói quen của bạn","Kho từ Zenboard được mã hóa. XT9 dùng tệp học riêng.",true)
+   toggle("personal","Học theo thói quen của bạn","Kho từ Zenboard được mã hóa trên máy.",true)
    toggle("kinds","Phân biệt ứng dụng khi học","Tắt để dùng chung gợi ý cho tất cả ứng dụng",true,learn)
    toggle("perApp","Gợi ý riêng từng ứng dụng","Chỉ dùng mã ứng dụng rút gọn trên máy. Tắt để dùng chung theo nhóm.",true){learn() && p.getBoolean("kinds",true)}
-   button("Xóa các từ đã học",danger=true){ask("Xóa toàn bộ từ, cặp từ và địa chỉ đã học?","Không lấy lại được, trừ khi bạn có tệp sao lưu."){val erased=Dlm.reset(this@Settings);Personal.reset(this@Settings);getSharedPreferences("adapt",0).edit().clear().apply();say(if(erased)"Đã xóa" else "Chưa xóa hết dữ liệu XT9")}}
+   button("Xóa các từ đã học",danger=true){ask("Xóa toàn bộ từ, cặp từ và địa chỉ đã học?","Không lấy lại được, trừ khi bạn có tệp sao lưu."){Personal.reset(this@Settings);getSharedPreferences("adapt",0).edit().clear().apply();say("Đã xóa")}}
   }
  }
  private fun pairs()=p.getString("pairs","ko=không\ndc=được\nđc=được\nntn=như thế nào").orEmpty().lines()
@@ -996,6 +993,7 @@ class Settings:Activity(){
   Card(b,"Cập nhật").button("Kiểm tra cập nhật","Chỉ kết nối GitHub khi bạn bấm. Không gửi nội dung đã gõ."){
    updates.check(version())
   }
+  if(probe==null)b.addView(Coffee.row(CoffeeHost(this)),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
   Card(b,"Mẹo dùng").apply{
    button(GUIDE,"Xem lại từng thao tác bằng hình động"){guide(0)}
    text("Vuốt lên một phím đang có gợi ý để chọn cả từ. Vuốt lên phím cách để nhận chữ sửa.")

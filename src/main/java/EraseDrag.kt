@@ -67,38 +67,32 @@ internal class EraseDrag private constructor(
  }
 }
 
-/** Small non-interactive animation. No text, screenshots or copied pixels are kept. */
+/** Hiệu ứng tan bụi không nhận chạm. Không giữ chữ, ảnh chụp hay pixel của ô nhập sau khi xong. */
 internal class EraseDust(private val host:ViewGroup,private val source:RectF,private val dark:Boolean,word:String):View(host.context){
  private val d=resources.displayMetrics.density
  private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
- private val random=kotlin.random.Random(65)
- // Rasterize only the confirmed selection, never read the editor pixels.
+ // Chỉ vẽ lại phần chữ đã xác nhận xóa, không đọc pixel của ô nhập.
  private val ink=Bitmap.createBitmap(source.width().toInt().coerceIn(1,4096),source.height().toInt().coerceIn(1,512),Bitmap.Config.ARGB_8888)
- private val tiles=ArrayList<Rect>()
- private val dest=RectF()
+ private val melt:Melt
+ private var t=0f
+ private val anim=ValueAnimator.ofFloat(0f,1f)
  init{
   paint.textSize=ink.height*.82f
   paint.color=if(dark)Color.WHITE else 0xff243447.toInt()
   val line=word.substringAfterLast('\n')
-  val canvas=Canvas(ink)
-  canvas.drawText(line,ink.width-paint.measureText(line),(ink.height-paint.ascent()-paint.descent())/2f,paint)
-  val step=maxOf(3,(d*1.6f).toInt(),sqrt(ink.width*ink.height/1100f).toInt())
-  for(y in 0 until ink.height step step)for(x in 0 until ink.width step step)
-   tiles.add(Rect(x,y,min(x+step,ink.width),min(y+step,ink.height)))
+  Canvas(ink).drawText(line,ink.width-paint.measureText(line),(ink.height-paint.ascent()-paint.descent())/2f,paint)
+  melt=Melt(ink,0f,d,duration=1.5f,accent=if(dark)0xff8fb8ff.toInt() else 0xff4f86f7.toInt())
  }
- private val particles=List(tiles.size){floatArrayOf(random.nextFloat(),random.nextFloat(),random.nextFloat())}
- private var t=0f
- private val anim=ValueAnimator.ofFloat(0f,1f)
  fun play(){
   val loc=IntArray(2);host.getLocationOnScreen(loc)
   importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
-  // The IME normally covers only the lower part of the screen. Anchor a
-  // non-touchable child to its token for the duration of the particles.
+  // Bàn phím thường chỉ phủ phần dưới màn hình. Gắn một cửa sổ con không nhận chạm
+  // vào token của nó trong lúc bụi bay, đủ chỗ cho hạt bay lên và dạt sang trái.
   val popup=if(source.top<loc[1]){
-   val x=maxOf(0,(source.left-30*d).toInt())
-   val y=maxOf(0,(source.top-34*d).toInt())
-   val w=(source.right-x+4*d).toInt().coerceIn(1,host.width.coerceAtLeast(1))
-   val h=(source.bottom-y+4*d).toInt().coerceAtLeast(1)
+   val x=maxOf(0,(source.left-96*d).toInt())
+   val y=maxOf(0,(source.top-110*d).toInt())
+   val w=(source.right-x+12*d).toInt().coerceIn(1,host.width.coerceAtLeast(1))
+   val h=(source.bottom-y+12*d).toInt().coerceAtLeast(1)
    val child=android.widget.PopupWindow(this,w,h,false).apply{
     isTouchable=false;isClippingEnabled=false;setIsLaidOutInScreen(true)
     isAttachedInDecor=false;animationStyle=0
@@ -112,7 +106,7 @@ internal class EraseDust(private val host:ViewGroup,private val source:RectF,pri
    host.overlay.add(this)
    null
   }
-  anim.duration=380;anim.interpolator=null
+  anim.duration=(melt.duration*1000).toLong();anim.interpolator=null
   anim.addUpdateListener{t=it.animatedFraction;invalidate()}
   anim.addListener(object:AnimatorListenerAdapter(){
    override fun onAnimationEnd(a:Animator){if(popup!=null)popup.dismiss() else host.overlay.remove(this@EraseDust);ink.eraseColor(Color.TRANSPARENT)}
@@ -121,18 +115,12 @@ internal class EraseDust(private val host:ViewGroup,private val source:RectF,pri
  }
  fun cancel()=anim.cancel()
  override fun onDraw(c:Canvas){
+  // Vệt sáng nhạt đánh dấu vùng vừa xóa, tắt dần trong phần tư giây đầu.
   paint.color=0xff619cff.toInt()
-  paint.alpha=(65*(1-4*t).coerceAtLeast(0f)).toInt()
-  c.drawRoundRect(source,3*d,3*d,paint)
-  for(i in tiles.indices){
-   val r=tiles[i];val p=particles[i]
-   val f=((t-.08f-(1-r.left.toFloat()/ink.width)*.16f-p[0]*.08f)/.68f).coerceIn(0f,1f)
-   if(f>=1f)continue
-   val x=source.left+r.left-(3+23*p[1])*d*f*f
-   val y=source.top+r.top-(3+25*p[2])*d*f*f
-   dest.set(x,y,x+r.width()*(1-f),y+r.height()*(1-f))
-   paint.alpha=(255*(1-f*f)).toInt()
-   c.drawBitmap(ink,r,dest,paint)
-  }
+  paint.alpha=(65*(1-6*t).coerceAtLeast(0f)).toInt()
+  if(paint.alpha>0)c.drawRoundRect(source,3*d,3*d,paint)
+  c.save();c.translate(source.left,source.top)
+  melt.draw(c,t*melt.duration)
+  c.restore()
  }
 }

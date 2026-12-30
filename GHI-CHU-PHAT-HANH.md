@@ -1,3 +1,12 @@
+# Zenboard 0.9.6 · mã 45
+
+- Vuốt xuống trên bất kỳ phím chữ, số hoặc dấu nào cũng mở bảng ký hiệu, và luôn mở trang thứ nhất. Vuốt lần nữa sang trang hai, lần ba về chữ. Phím số và dấu chỉ nhận vuốt xuống để vuốt ngang trên hàng số vẫn mở emoji.
+- Hiệu ứng tan biến làm lại: chữ vỡ thành hàng nghìn hạt mịn, quét từ phải sang trái, hạt bay lên, dạt theo gió, lắc nhẹ, nhỏ dần, ngả màu rồi mờ hẳn, có hạt sáng lấp lánh. Kéo dài khoảng 1,5 giây (trước đây 0,3 đến 0,4 giây). Áp dụng cho xóa bằng kéo ⌫, nút × của thanh dán và hiệu ứng đóng.
+- Đưa lại mục Mời Zen một ly cà phê trong Cài đặt → Giới thiệu.
+- Bảng từ được nén lại: tệp giảm từ 7,0 xuống 2,2 MB, nạp nhanh hơn khoảng hai lần rưỡi và tốn khoảng một nửa bộ nhớ khi đo trên máy tính. Gợi ý và sửa lỗi cho kết quả như trước khi nén.
+- Gỡ bỏ hoàn toàn bộ XT9/ALM3 của Nuance, gồm thư viện, mô hình, danh sách từ, dịch vụ :alm và các công tắc liên quan. Sửa lỗi và gợi ý nay chỉ dùng phần của Zenboard. Các từ do XT9 tự học không còn được dùng; từ do Zenboard học vẫn giữ nguyên.
+- APK còn khoảng 6,3 MB, bằng một nửa bản 0.9.5.
+
 # Zenboard 0.9.5 · mã 44
 
 - Nhãn xóa đếm từ trong vùng chọn đã xác nhận. Thả tay chỉ xóa đúng vùng đó. Hiệu ứng dùng hình chữ của dòng cuối tại con trỏ.

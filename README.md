@@ -67,16 +67,15 @@ Kiểm tra JVM hiện có 19.152 ca gõ, sửa, gợi ý, chỗ chạm và lư�
 
 Mở thư mục dự án trong Android Studio. Dùng Gradle 9.6.0, Android Gradle Plugin 9.1.0, SDK 36 và JBR của Android Studio. Tạo bản thử cài song song (gói `vn.labansung.trial`): `. ./toolchain.ps1; & $gradle testViet assembleDebug -PsideTest` (cần khóa ký, xem mục Ký bản cài; chỉ kiểm biên dịch thì thêm `-Punsigned`). Chạy `& $gradle testViet` cho bộ kiểm thử JVM và `& $gradle benchViet` để đo gợi ý theo tập câu `too/bench/du-lieu.txt`. Mã nguồn trong src/main/java, cấu hình IME trong src/main/res/xml.
 
-## Dự đoán tiếng Việt ALM3
+## Dự đoán và tự sửa tiếng Việt
 
 - Kéo phím ⌫ sang trái để chọn tối đa tám từ. Kéo về điểm đầu để hủy. Thả để xóa và vuốt phải trong 5 giây để khôi phục ở ô nhập thông thường. Nếu ứng dụng không hỗ trợ vùng chọn hoặc vị trí con trỏ, phần xem trước và hiệu ứng có thể bị giới hạn.
-- XT9 tham gia sửa lỗi khi có kết quả trước lúc chốt từ. Giữ ưu tiên cho từ gõ tắt, lựa chọn cá nhân và bảng sửa cố định. Khi hai mô hình bất đồng, giữ chữ gốc và cho chọn gợi ý. XT9 có thể tự sửa đảo hai chữ liền kề hoặc lặp một chữ nếu từ đích có trong từ điển.
-- Sửa lỗi và gợi ý có hai công tắc riêng cho tự sửa XT9 và học XT9. Học cần bật ALM3 và học cá nhân. Hai tệp học dành cho bố cục rộng từ 600 dp và bố cục hẹp hoặc nổi. Xóa các từ đã học đặt lại cả hai.
-- Dịch vụ nội bộ :alm chạy cùng quyền ứng dụng, gồm quyền Internet. Phần tích hợp XT9 xử lý cục bộ. Dữ liệu DLM nằm trong no_backup/nuance, không mã hóa riêng và không nằm trong bản sao lưu Zenboard.
+- Bộ gõ, gợi ý và tự sửa của Zenboard tự xử lý lỗi gõ thường gặp ngay trên máy: chạm nhầm phím kề, đảo hai chữ, lặp chữ, thiếu chữ, sai phụ âm đầu và đặt dấu, dựa trên từ điển và tần suất của chính Zenboard. Có học theo thói quen (bật trong Cài đặt), lưu trong vùng riêng được mã hóa của ứng dụng.
+- Từ 0.9.6 đã gỡ bỏ bộ XT9/ALM3 của Nuance (file .so và mô hình lấy từ APK BlackBerry). Giao diện Berry (bố cục bốn hàng, thao tác vuốt) vẫn còn, chỉ bỏ phần máy dự đoán của Nuance.
 
 ## Dữ liệu tiếng Việt
 
-am-tiet.txt, next-vi.txt và open-vi.txt do too/du-lieu/tao-bang.py tạo từ: Wikipedia tiếng Việt (undertheseanlp/corpus.viwiki, CC BY-SA), lin-says/everyday-english-conversations (CC BY 4.0), TALPCo (CC BY 4.0), câu của Common Voice (CC0), hermitdave/FrequencyWords (CC BY-SA 4.0), YODAS2 (espnet/yodas2, CC BY 4.0, phụ đề tiếng Việt của các video YouTube do người đăng phát hành theo CC BY 3.0), Tatoeba (CC BY 2.0 FR) và cau-thuong.txt viết riêng cho Zenboard. en-common.txt lấy từ wordfreq (CC BY-SA 4.0). Ba bảng này phát hành theo CC BY-SA 4.0. Xem src/main/assets/LICENSES-data.txt.
+am-tiet.txt, next-vi.txt (ở too/du-lieu) và open-vi.txt do too/du-lieu/tao-bang.py tạo từ: Wikipedia tiếng Việt (undertheseanlp/corpus.viwiki, CC BY-SA), lin-says/everyday-english-conversations (CC BY 4.0), TALPCo (CC BY 4.0), câu của Common Voice (CC0), hermitdave/FrequencyWords (CC BY-SA 4.0), YODAS2 (espnet/yodas2, CC BY 4.0, phụ đề tiếng Việt của các video YouTube do người đăng phát hành theo CC BY 3.0), Tatoeba (CC BY 2.0 FR) và cau-thuong.txt viết riêng cho Zenboard. en-common.txt lấy từ wordfreq (CC BY-SA 4.0). Ba bảng này phát hành theo CC BY-SA 4.0. Xem src/main/assets/LICENSES-data.txt. too/nen-bang.cjs nén next-vi.txt thành next-vi.bin để đóng vào APK: mỗi từ là một số thứ tự, số đếm ghi theo mức giảm, đọc hàng nào mới giải nén hàng đó (WordTable.kt). TestViet so từng hàng của bảng nén với bảng chữ gốc.
 
 Từ 0.5.0 không còn dùng bảng của LabanKey, vi_VN.dic, phụ đề TED và bộ hội thoại không rõ giấy phép. Kho này không chứa các dữ liệu đó.
 

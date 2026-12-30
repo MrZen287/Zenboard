@@ -16,8 +16,7 @@ class Board:InputMethodService(){
  private fun enabled(key:String,d:Boolean=true)=p.getBoolean(key,d)
  private fun idx(key:String)=p.getInt(key,0)
  private val lex by lazy {Lexicon(assets.open("am-tiet.txt").bufferedReader().use{it.readLines()},
-  assets.open("en-common.txt").bufferedReader().use{it.readLines()},
-  assets.open("berry-vi.txt").bufferedReader().use{it.readLines()})}
+  assets.open("en-common.txt").bufferedReader().use{it.readLines()})}
  private val english by lazy {English(assets.open("en-common.txt").bufferedReader().use{it.readLines()})}
  private val fixes=Fixes.words
  private var skin=Skin(0,false,null,0f,.5f)
@@ -56,10 +55,11 @@ class Board:InputMethodService(){
   if(conn.getTextBeforeCursor(48,0)?.toString()!=saved.left || conn.getTextAfterCursor(24,0)?.toString()!=saved.right)return
   if(conn.commitText(saved.text,1)){clear();resetWords();toolbar()}
  }
+ // Vuốt xuống: lần đầu luôn mở trang ký hiệu thứ nhất, lần hai sang trang hai, lần ba về chữ.
  private fun changeSymbols(){
   end();horizontalDigits=false
-  if(!symbols){symbols=true;symbolPage=1}
-  else if(symbolPage==1)symbolPage=0 else symbols=false
+  if(!symbols){symbols=true;symbolPage=0}
+  else if(symbolPage==0)symbolPage=1 else symbols=false
   quickSymbols=symbols
   drawBoard()
  }
@@ -236,7 +236,7 @@ class Board:InputMethodService(){
   stopHealing()
   if(visible){watch();timer.postDelayed(heal,420)}
  }
- override fun onDestroy(){alm.close();sounds.close();tintHost=null;stopHealing();timer.removeCallbacks(backToWords);thinker.shutdown();marker.shutdown();clips.destroy();super.onDestroy()}
+ override fun onDestroy(){sounds.close();tintHost=null;stopHealing();timer.removeCallbacks(backToWords);thinker.shutdown();marker.shutdown();clips.destroy();super.onDestroy()}
  override fun onFinishInputView(finishingInput:Boolean){
   resetAlm()
   closing?.clear();stopSizing(false)
@@ -698,14 +698,7 @@ class Board:InputMethodService(){
   if(idx("level")==1 || !enabled("spell") || InputPolicy.protectedName(raw,previous))return shown
   if(personal && !lex.known(shown))Personal.fix(shown,true)?.let{return Viet.format(shown,it)}
   (fixes[shown.lowercase()]?:fixes[raw.lowercase()])?.let{return Viet.format(raw,it)}
-  val local=repaired()?:shown
-  val x=xtCandidate?:return local
-  if(ask?.shown!=shown || ask?.raw!=raw || !enabled("xtCorrect") || !enabled("alm3") ||
-   noLearn || address || direct || secureField || lex.known(shown) || lex.supplemental(shown) ||
-   !lex.known(x) || settled(x) || uses(previous,shown))return local
-  val result=InputPolicy.xtVote(shown,local,x)
-  if(result==shown && !local.equals(shown,true) && !x.equals(shown,true))onConflict(Viet.format(shown,x))
-  return result
+  return repaired()?:shown
  }
  private fun ratio()=if(idx("level")==2)100.0 else 600.0
  private fun repaired():String?{
@@ -785,22 +778,8 @@ class Board:InputMethodService(){
    adapt.edit().putInt(key,(adapt.getInt(key,0)+1).coerceAtMost(12)).apply()
   }
  }
- private var xtPending:Runnable?=null
- private fun cancelLesson(){xtPending?.let{timer.removeCallbacks(it)};xtPending=null}
- private fun xtProfile()=if(!personal || secureField || address || !enabled("alm3") || !enabled("xtLearn"))0 else if(wide)2 else 1
- private fun queueLesson(word:String){
-  val profile=xtProfile()
-  if(profile==0 || word.length !in 2..20 || !word.all(Char::isLetter) || settled(word) || lex.foreign(word) && !lex.known(word))return
-  val ctx=previous.takeIf{it.length in 1..20 && it.all(Char::isLetter)}?.lowercase()?.plus(" ").orEmpty()
-  val newWord=!lex.known(word) && !lex.supplemental(word)
-  if(!newWord && ctx.isEmpty())return
-  val epoch=Dlm.epoch(this)
-  xtPending?.let{timer.removeCallbacks(it);it.run()}
-  xtPending=Runnable{
-   xtPending=null
-   if(profile==xtProfile())alm.learn(profile,epoch,ctx,word.lowercase(),newWord)
-  }.also{timer.postDelayed(it,1200)}
- }
+ private fun cancelLesson(){}
+ private fun queueLesson(word:String){}
  private fun learn(word:String,allowXT:Boolean=true){
   if(!personal || direct)return
   // Ô tìm kiếm và thanh địa chỉ: chỉ học từ tiếng Việt, bỏ qua tên miền hay tên đăng nhập.
@@ -1391,9 +1370,10 @@ class Board:InputMethodService(){
       root.turn(true);return@setOnTouchListener true
      }
      if(done && !moved && berrySwipe && !tool && languageAllowed && !secureField && !numeric && !emoji &&
-      (letter || symbols && k.length==1 && k !in "⌫↵⇧") && event.eventTime-startTime<650){
+      (letter || k.length==1 && k !in "⌫↵⇧☺") && event.eventTime-startTime<650){
       val d=resources.displayMetrics.density
-      val swipe=BerryRules.swipe(flick.dx/d,-flick.rise/d)
+      // Phím số và dấu chỉ nhận vuốt xuống, để vuốt ngang trên hàng số vẫn mở emoji như cũ.
+      val swipe=BerryRules.swipe(flick.dx/d,-flick.rise/d).let{if(letter || symbols || it==BerryRules.Swipe.SYMBOLS)it else BerryRules.Swipe.TAP}
       if(skin.kind==Skin.BERRY && event.eventTime-startTime>=380 && enabled("berryPanels",false) &&
          (swipe==BerryRules.Swipe.DELETE || swipe==BerryRules.Swipe.RESTORE)){
        hints?.release(v,false,0f)
@@ -1497,11 +1477,7 @@ class Board:InputMethodService(){
  }
  /** Câu hỏi mới nhất, và gợi ý đang hiện trên phím. Khác nhau nghĩa là luồng nền còn đang tính. */
  private var ask:Ask?=null
- private val alm=AlmClient(this)
- private var additional:List<String> = emptyList()
- private var xtCandidate:String?=null
- private fun resetAlm(){xtCandidate=null;alm.cancel();additional=emptyList();ask=null;tips=null}
- private fun withAlm(t:Tips)=if(additional.isEmpty())t else AlmRank.merge(t,additional)
+ private fun resetAlm(){ask=null;tips=null}
 
  private var tips:Tips?=null
  private val fresh get()=ask!=null && tips?.ask===ask
@@ -1516,19 +1492,7 @@ class Board:InputMethodService(){
   val predict=!direct && !secureField && !emoji && !symbols && enabled("spell")
   val now=question(model,predict)
   if(now==ask){if(fresh)tips?.let(::lay);return}
-  xtCandidate=null
   ask=now
-  additional=emptyList()
-  alm.cancel()
-  if(!now.empty && !noLearn && !address && !quiet && !englishWord && !literal && enabled("alm3")){
-   alm.request(now,xtProfile()){results,candidate->
-    if(ask===now && results.isNotEmpty() && waiting==null && !secureField && !noLearn){
-     xtCandidate=candidate
-     additional=results
-     if(fresh)tips?.let{lay(withAlm(it))}
-    }
-   }
-  }
   if(now.empty){queued.set(null);lay(Tips(now));return}
   if(place>0 || inlineViews.isNotEmpty())showClips()
   if(queued.getAndSet(now)==null)thinker.execute{
@@ -1537,7 +1501,7 @@ class Board:InputMethodService(){
     val a=queued.getAndSet(null) ?: break
     val got=runCatching{brain.run(a)}.onFailure{android.util.Log.w("Zenboard","Không thể tính gợi ý",it)}.getOrNull()?:continue
     // Người dùng đã gõ tiếp thì bỏ, kết quả mới đang tới.
-    back.post{if(ask===a)lay(withAlm(got))}
+    back.post{if(ask===a)lay(got)}
    }
   }
  }

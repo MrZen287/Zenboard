@@ -125,7 +125,6 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
   val found=out.filter{it in dict}
   val (first,rest)=found.partition{it in close}
   val ordered=if(model==null)rest else rest.sortedWith(compareByDescending<String>{model.chance(it,previous,before)}.thenBy{berryRank[it]?:Int.MAX_VALUE})
-  // XT9 bổ sung lựa chọn thủ công, không mở rộng tập từ tin cậy cho tự sửa.
   return (ranked+first+ordered+extra[p].orEmpty())
    .filter{it!=w}.take(5).map{Viet.format(value,it)}
  }
@@ -151,7 +150,6 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
   fun offer(word:String,weight:Double){
    val w=word.lowercase()
    if(w in dict){
-    // XT9 only reinforces context already seen by the local Vietnamese model.
     val support=if(w in berryRank && previous.isNotEmpty() && model.follows(previous,w))1.04 else 1.0
     best.merge(w,weight*model.chance(w,previous,before)*support,::maxOf)
    }

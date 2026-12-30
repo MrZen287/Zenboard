@@ -174,7 +174,8 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   dust?.let{d->
    val t=(now-d.start)/1e9f
    val alive=d.draw(c,t)
-   if(t>.23f && !sliding){sliding=true}
+   // Thanh trượt xuống khi phần lớn bụi đã bong, bụi vẫn bay tiếp phía trên.
+   if(t>d.duration*.5f && !sliding){sliding=true}
    if(!alive && rise.x<.01f){post{if(dust===d && !open)settle()}}
    else wake()
   }
@@ -296,7 +297,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
    for(p in pills)if(!p.gone){p.x.jump(p.tx);p.w.jump(p.tw);p.size.jump(1f);p.y.jump(0f);pill(c,p,0f)}
   }}.getOrNull()
   open=false
-  if(picture==null){sliding=true}else dust=Melt(picture,sky,u)
+  if(picture==null){sliding=true}else dust=Melt(picture,sky,u,duration=1.6f,lift=1.25f)
   pills.clear();scroll=0f;speed=0f
   wake();close()
  }
