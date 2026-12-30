@@ -145,8 +145,8 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
      touchAt(cellX(1),cellY(1),t,4250,5050,way*wide,0f)
     }
    },
-   Lesson("Gõ bằng giọng nói",listOf("Giữ phím !#1 rồi nói, chữ tự hiện ra","Nói “dấu chấm”, “dấu phẩy”, “xuống dòng” để thêm dấu","Chạm ABC để về bàn phím"),
-    listOf(0,4200,5900),listOf(3000,5400,6300),7600,"Lần đầu máy sẽ hỏi quyền micro. Cho phép rồi giữ !#1 lần nữa để nói."){t->
+   Lesson("Gõ bằng giọng nói",listOf("Giữ phím !# có hình micro rồi nói, chữ tự hiện ra","Nói “dấu chấm”, “dấu phẩy”, “xuống dòng” để thêm dấu","Chạm ABC để về bàn phím"),
+    listOf(0,4200,5900),listOf(3000,5400,6300),7600,"Lần đầu máy sẽ hỏi quyền micro. Cho phép rồi giữ !# lần nữa để nói."){t->
     val said="Chiều nay họp lúc ba giờ".split(' ')
     text=said.take(((t-2100)/300).coerceIn(0,said.size)).joinToString(" ")+(if(t>5000)"." else "")
     page=GuideStage.VOICE;open=ramp(t,1300,1550)*(1-ramp(t,6500,6750))

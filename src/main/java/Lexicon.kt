@@ -176,7 +176,14 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
    if(top.value<(if(bold)2e-5 else 5e-5) || top.value<second*(if(bold)1.5 else 3.0))return null
    return Viet.format(raw,top.key)
   }
-  if(spelling)return pick()
+  if(spelling){
+   // Tọa độ đúng vẫn có thể đi kèm thứ tự gõ sai. Chỉ xét đảo cặp liền kề.
+   if(!supplemental(s) && !foreign(s) && !plausible(s)){
+    for(i in 1 until r.length)if(r[i]!=r[i-1])
+     key(r.take(i-1)+r[i]+r[i-1]+r.drop(i+1),1.0)
+   }
+   return pick()
+  }
   for(i in r.indices){
    val cut=r.removeRange(i,i+1)
    key(cut,if(i>0 && r[i]==r[i-1])1.0 else .35)

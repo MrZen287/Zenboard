@@ -17,7 +17,9 @@ object InputPolicy {
 
  fun offset(mean:Float,samples:Int):Float=if(samples<24)0f else mean.coerceIn(-.12f,.12f)
  fun update(mean:Float,samples:Int,sample:Float):Float=
-  mean+(sample.coerceIn(-.42f,.42f)-mean)/(samples+1).coerceIn(1,96)
+  mean+(sample.coerceIn(-.42f,.42f)-mean).coerceIn(
+   if(samples<24)-.84f else -.20f,if(samples<24).84f else .20f
+  )/(samples+1).coerceIn(1,96)
  /** Có bỏ hàng số trên trang chữ không. Gõ VNI cần các phím số để bỏ dấu nên hàng số luôn hiện. */
  fun noDigits(hide:Boolean,vni:Boolean)=hide && !vni
  /** Chữ số của phím [c] khi không có hàng số: q là 1, p là 0. */

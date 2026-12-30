@@ -44,10 +44,11 @@ class Suggest(private val lex:Lexicon,private val english:English,private val ow
   val m=a.model?:return null
   if(a.english || a.literal || a.rejected || a.personal && own.kept(a.shown))return null
   val known=lex.known(a.shown)
+  if(Viet.escaped(a.raw,a.shown,a.options) || a.personal && own.uses(a.previous,a.shown))return null
   val s=a.speller
   // Biết đủ chỗ chạm thì tìm từ hợp nhất với các chỗ đó. Từ người dùng hay gõ thì để yên.
   val aimed=s!=null && !a.options.vni && a.touches.covers(a.raw)
-  if(aimed && !lex.supplemental(a.shown) && !lex.slang(a.raw) && !lex.slang(a.shown) && !(a.personal && own.uses(a.previous,a.shown)))
+  if(aimed && !lex.supplemental(a.shown) && !lex.slang(a.raw) && !lex.slang(a.shown))
    s!!.read(a.touches,a.raw,a.shown,a.previous,a.before,known,lex.foreign(a.raw) || Viet.english(a.raw.lowercase()))?.let{return Viet.format(a.raw,it)}
   return lex.repair(keys(a)?:return null,a.shown,a.options.copy(vni=false),m,a.previous,a.before,a.bold,aimed && !a.bold)
  }

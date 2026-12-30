@@ -21,6 +21,30 @@ object GenieCurve{
  fun soft(x:Float):Float{val v=x.coerceIn(0f,1f);return v*v*(3f-2f*v)}
 }
 
+/** Đoán chỗ đoạn chữ sắp dán sẽ nằm, để vòi thần đèn rơi đúng vào giữa đoạn đó. */
+object PasteSpot{
+ /**
+  * Con trỏ ở ([x], [top]) và cao [tall]. [widths] là bề rộng từng dòng chữ gốc, ô nhập trải từ [left] tới [right] và hết ở [floor].
+  * [wrap] là ô có xuống dòng. Trả về tâm của khối chữ.
+  */
+ fun middle(x:Float,top:Float,tall:Float,widths:List<Float>,left:Float,right:Float,floor:Float,wrap:Boolean):Pair<Float,Float>{
+  if(!wrap){
+   // Ô một dòng thì chữ dài sẽ cuộn, phần nhìn thấy là cả ô.
+   val w=widths.sum()
+   return (if(x+w<=right)x+w/2 else (left+right)/2) to top+tall/2
+  }
+  val room=max(1f,right-left)
+  var lines=0;var lo=x;var hi=x
+  widths.forEachIndexed{i,w->
+   val from=if(i==0)x else left
+   val free=max(0f,right-from)
+   if(w<=free){lines++;lo=min(lo,from);hi=max(hi,from+w)}
+   else{lines+=1+ceil((w-free)/room).toInt();lo=left;hi=right}
+  }
+  return (lo+hi)/2 to max(top+tall/2,min(top+tall*max(1,lines)/2,floor-tall/2))
+ }
+}
+
 /** Lớp trong suốt không nhận chạm, trải từ ô nhập xuống bàn phím. Tọa độ truyền vào là tọa độ màn hình. */
 internal class Genie(private val host:ViewGroup,private val image:Bitmap,private val from:RectF,private val to:RectF,
  private val accent:Int,private val land:()->Unit,private val gone:()->Unit):View(host.context){

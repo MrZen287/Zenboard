@@ -7,13 +7,23 @@ import android.widget.*
 import kotlin.math.*
 
 /** Thao tác người dùng vừa làm trên bàn phím thật. */
-enum class Act{ERASE,RESTORE,DRAG,HINT,CURSOR,SYMBOLS,EMOJI,LETTERS,PASTE}
+enum class Act{ERASE,RESTORE,DRAG,HINT,CURSOR,SYMBOLS,EMOJI,LETTERS,CLIPS,PASTE,CALL,MATH}
 
 /** Một bước hướng dẫn: ngón tay mẫu đi từ phím theo [dx], [dy] (dp), người dùng làm đúng [act] mới qua bước. [text] là chữ có sẵn trong ô để làm thử. */
 class Drill(val act:Act,val title:String,val note:String,val text:String,val dx:Float=0f,val dy:Float=0f)
 
 object CoachPlan{
+ /** Bản đã học hoặc đã bấm bỏ qua. Cài bản mới hơn thì hướng dẫn hiện lại một lần. */
  const val KEY="coach"
+ /** Bản đang mời và số lần đã mời ở ứng dụng khác. */
+ const val ASKED="coachAsked"
+ const val MOST=3
+ private var code=0
+ fun version(ctx:Context):Int{
+  if(code==0)code=runCatching{ctx.packageManager.getPackageInfo(ctx.packageName,0).longVersionCode.toInt()}.getOrDefault(1)
+  return code
+ }
+ fun due(ctx:Context)=ctx.prefs().getInt(KEY,0)<version(ctx)
  const val STEP="coachStep"
  /** Chỉ ô gõ thử trong Cài đặt mang dấu này, nên hướng dẫn không bao giờ hiện hay gõ vào ứng dụng khác. */
  const val TAG="vn.labansung.coach"
@@ -27,12 +37,15 @@ object CoachPlan{
   Drill(Act.SYMBOLS,"Vuốt xuống để mở ký hiệu","Kéo một phím chữ xuống dưới","",0f,66f),
   Drill(Act.EMOJI,"Mở emoji","Vuốt hàng số sang trái","",-170f),
   Drill(Act.LETTERS,"Về lại bàn phím","Vuốt sang phải ở bất kỳ đâu","",170f),
-  Drill(Act.PASTE,"Chạm để dán","Đoạn vừa sao chép nằm trên thanh này","")
+  Drill(Act.CLIPS,"Gọi thanh dán","Vuốt lên từ hàng số, kéo xuống để ẩn","",0f,-60f),
+  Drill(Act.PASTE,"Chạm để dán","Đoạn vừa sao chép nằm trên thanh này",""),
+  Drill(Act.CALL,"Gọi điện, soạn mail từ thanh dán","Chạm nút tròn bên trái số điện thoại hay email",""),
+  Drill(Act.MATH,"Làm toán ngay khi gõ","Gõ số 4 rồi chạm kết quả vừa hiện ra","25*")
  )
  /** Chỉ dạy những gì đang bật. [swipe] là vuốt trên phím chữ, [hints] là gợi ý hiện trên phím, [bare] là bàn phím không có hàng số. */
- fun steps(swipe:Boolean,hints:Boolean,bare:Boolean)=all.filter{
-  when(it.act){Act.ERASE,Act.RESTORE,Act.SYMBOLS->swipe;Act.HINT->hints;else->true}
- }.map{if(it.act==Act.EMOJI && bare)Drill(it.act,it.title,if(swipe)"Vuốt sang trái từ phím dấu chấm" else "Vuốt hàng phím trên cùng sang trái",it.text,it.dx,it.dy) else it}
+ fun steps(swipe:Boolean,hints:Boolean,bare:Boolean,math:Boolean=true)=all.filter{
+  when(it.act){Act.ERASE,Act.RESTORE,Act.SYMBOLS->swipe;Act.HINT->hints;Act.CLIPS->!bare;Act.MATH->math;else->true}
+ }.map{if(it.act==Act.EMOJI && bare)Drill(it.act,it.title,if(swipe)"Vuốt sang trái từ phím dấu chấm" else "Vuốt hàng phím trên cùng sang trái",it.text,it.dx,it.dy) else if(it.act==Act.MATH && bare)Drill(it.act,it.title,"Chạm kết quả vừa hiện ra phía trên phím","25*4") else it}
 }
 
 /**
@@ -162,4 +175,33 @@ internal class Coach(private val stage:ViewGroup,private val dark:Boolean,privat
   (view.parent as? ViewGroup)?.removeView(view)
  }
  private companion object{const val LOOP=2300f}
+}
+
+/** Thẻ mời học sau khi cài bản mới, nằm trên hàng phím ở ứng dụng bất kỳ. Không gõ gì vào ô của ứng dụng. */
+internal fun invite(ctx:Context,dark:Boolean,start:()->Unit,close:()->Unit):View{
+ val u=ctx.resources.displayMetrics.density
+ fun d(v:Int)=(v*u).toInt()
+ val accent=if(dark)0xff68e1ca.toInt() else 0xff006c64.toInt()
+ val card=LinearLayout(ctx).apply{
+  gravity=Gravity.CENTER_VERTICAL;setPadding(d(16),d(8),d(4),d(8))
+  background=round(if(dark)0xff1d2b2d.toInt() else -1,d(18)).apply{setStroke(max(1,u.toInt()),accent and 0xffffff or 0x40000000)}
+  addView(LinearLayout(ctx).apply{
+   orientation=LinearLayout.VERTICAL
+   addView(TextView(ctx).apply{text="Zenboard có thao tác mới";textSize=16f;setTextColor(if(dark)0xfff2f3f7.toInt() else 0xff12151c.toInt());typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+   addView(TextView(ctx).apply{text="Tập ngay trên bàn phím, chừng một phút";textSize=13.5f;setTextColor(if(dark)0xffb4bccb.toInt() else 0xff4f586a.toInt());maxLines=2})
+  },LinearLayout.LayoutParams(0,-2,1f))
+  addView(TextView(ctx).apply{
+   text="Tập thử";textSize=15f;gravity=Gravity.CENTER;setPadding(d(16),0,d(16),0);setTextColor(if(dark)0xff06201c.toInt() else -1)
+   typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);background=round(accent,d(20));setOnClickListener{start()}
+  },LinearLayout.LayoutParams(-2,d(40)).apply{marginStart=d(8)})
+  addView(object:View(ctx){
+   private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+   override fun onDraw(c:Canvas)=drawClose(c,p,width/2f,height/2f,15*u,dark,if(isPressed)1f else 0f)
+   override fun drawableStateChanged(){super.drawableStateChanged();invalidate()}
+  }.apply{isClickable=true;contentDescription="Không cần hướng dẫn";setOnClickListener{close()}},LinearLayout.LayoutParams(d(48),d(48)))
+ }
+ return FrameLayout(ctx).apply{
+  isClickable=true
+  addView(card,FrameLayout.LayoutParams(min(ctx.resources.displayMetrics.widthPixels-d(16),d(560)),-2,Gravity.CENTER).apply{topMargin=d(6);bottomMargin=d(6)})
+ }
 }

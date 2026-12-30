@@ -15,6 +15,8 @@ class HintLayer(private val board:ViewGroup):View(board.context){
  internal val home:ViewGroup get()=board
  var berry=false
  var split=false
+ /** Phần mép trên của phím không vẽ gợi ý lên được, điểm ảnh. */
+ var crown=0f
  private fun gap(key:KeyFace):View?{
   if(!split)return null
   val row=key.parent as? ViewGroup?:return null
@@ -57,7 +59,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
 
  init{
   importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
-  board.overlay.add(this)
+  board.overlay.add(this);lively(this)
   board.addOnLayoutChangeListener{_,l,t,r,b,_,_,_,_->
    layout(0,0,r-l,b-t)
    place(true)
@@ -100,7 +102,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
  fun fits(key:KeyFace,phrase:String,keys:Collection<KeyFace>):Boolean{
   if(key.width==0 || key.parent==null || !key.isAttachedToWindow)return false
   val row=key.parent as View
-  val cx=row.left+key.left+key.width/2f
+  val cx=row.left+key.left+key.width*(.5f+key.lean)
   var left=max(2*u,cx-57*u);var right=min(board.width-2*u,cx+57*u)
   gap(key)?.let{if(key.left<it.left)right=min(right,(row.left+it.left).toFloat()) else left=max(left,(row.left+it.right).toFloat())}
   for(k in keys)if(k!==key && k.parent===key.parent){
@@ -117,7 +119,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    val space=t.key.tag=="Space"
    val size=if(space)minOf(16*u,rect.height()*.36f) else labelSize(rect.height())
    if(size!=t.size){t.size=size;t.sprite=null}
-   val cx=rect.exactCenterX()
+   val cx=rect.exactCenterX()+rect.width()*t.key.lean
    var left=max(2*u,cx-57*u);var right=min(board.width-2*u,cx+57*u)
    if(space){left=rect.left+10*u;right=rect.right-10*u}
    else for((k,_) in items){
@@ -136,7 +138,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    val half=min(text.measureText(t.word),t.room)/2
    val first=t.homeY.isNaN()
    t.homeX=cx.coerceIn(left+half,max(left+half,right-half))
-   t.homeY=if(space)rect.exactCenterY() else rect.top+t.size/2+u
+   t.homeY=if(space)rect.exactCenterY()+crown*.31f else rect.top+t.size/2+u+crown
    if(first){t.x.jump(t.homeX);t.y.jump(t.homeY+7*u)}
    else if(jump && !t.held){t.x.jump(t.homeX);t.y.jump(t.homeY)}
   }
@@ -271,6 +273,7 @@ class WordFlight(private val host:ViewGroup){
     c.restore()
    }
   }
+  lively(word)
   word.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
   word.layout(0,0,2*halfW,2*halfH)
   word.translationX=cx-halfW

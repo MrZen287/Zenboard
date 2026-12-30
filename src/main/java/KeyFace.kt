@@ -15,6 +15,12 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
  var cornerMark=false
  var berry=false
  var hideLegend=false
+ /** Có hình micro nhỏ bên phải chữ: phím này giữ để nói. */
+ var voice=false
+ /** Phần mép trên không thuộc mặt phím (thanh kim loại), điểm ảnh. */
+ var crown=0f
+ /** Chữ lệch khỏi giữa phím bao nhiêu phần bề rộng, để thẳng cột ở phím nới rộng. */
+ var lean=0f
  private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply{
   strokeJoin=Paint.Join.ROUND;strokeCap=Paint.Cap.ROUND
  }
@@ -87,6 +93,10 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
   face(c)
   c.restoreToCount(at)
  }
+ private fun mic(c:Canvas){
+  c.drawRoundRect(-3.6f,-9.5f,3.6f,3f,3.6f,3.6f,ink)
+  c.drawArc(-7.5f,-7f,7.5f,6.5f,15f,150f,false,ink);c.drawLine(0f,6.5f,0f,10f,ink);c.drawLine(-4f,10f,4f,10f,ink)
+ }
  private fun face(c:Canvas){
   if(symbol=="close"){
    drawClose(c,ink,scrollX+width/2f,scrollY+height/2f,minOf(15f*resources.displayMetrics.density,width*.44f,height*.44f),darkMode,if(isPressed)1f else 0f)
@@ -94,9 +104,19 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
   }
   if(symbol.isEmpty()){
    val lift=berry && (prediction.isNotEmpty() || alternate.isNotEmpty())
-   if(lift){c.save();c.translate(0f,height*.11f)}
+   val u=textSize*.041f
+   // Chữ và micro đứng cạnh nhau, cả cụm nằm giữa phím.
+   val beside=if(voice)u*22f else 0f
+   val moved=lift || lean!=0f || voice
+   if(moved){c.save();c.translate(width*lean-beside/2f,if(lift)height*.11f else 0f)}
    super.onDraw(c)
-   if(lift)c.restore()
+   if(moved)c.restore()
+   if(voice){
+    c.save();c.translate(scrollX+width/2f+paint.measureText(text.toString())/2f+u*1.5f,scrollY+height/2f+crown*.31f);c.scale(u,u)
+    if(halo!=0)ink.setShadowLayer(3f,0f,0f,halo)
+    ink.color=currentTextColor;ink.style=Paint.Style.STROKE;ink.strokeWidth=1.9f
+    mic(c);c.restore()
+   }
    if(alternate.isNotEmpty()){
     small.color=0xff909090.toInt()
     c.drawText(alternate,scrollX+width*.81f,scrollY+height*.27f,small)
@@ -112,14 +132,14 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
    if(!hideLegend && legend.isNotEmpty() && prediction.isEmpty()){
     val d=resources.displayMetrics.density
     if(aside)small.color=currentTextColor and 0xffffff or 0x99000000.toInt()
-    c.drawText(legend,scrollX+if(aside)width-d*10.5f else width/2f,scrollY+d*(if(aside)17f else if(compactLegend)10f else 15f),small)
+    c.drawText(legend,scrollX+if(aside)width-d*10.5f else width/2f,scrollY+crown*.7f+d*(if(aside)17f else if(compactLegend)10f else 15f),small)
    }
    return
   }
   if(halo!=0)ink.setShadowLayer(3f,0f,0f,halo)
   val scale=resources.displayMetrics.density*(if(tool).82f else .90f)
   c.save()
-  c.translate(scrollX+width/2f,scrollY+height/2f);c.scale(scale,scale)
+  c.translate(scrollX+width/2f,scrollY+height/2f+crown*.31f);c.scale(scale,scale)
   ink.style=Paint.Style.FILL
   if(!berry && tool && symbol!="⋯"){
    ink.color=if(darkMode)0xff2d2d30.toInt() else -1
@@ -203,10 +223,7 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
     }
     star(3f,-2f,8f);star(-5f,3f,6f);star(-5f,-8f,3f);star(8f,8f,3f)
    }
-   "mic"->{
-    c.drawRoundRect(-3.6f,-9.5f,3.6f,3f,3.6f,3.6f,ink)
-    c.drawArc(-7.5f,-7f,7.5f,6.5f,15f,150f,false,ink);line(0f,6.5f,0f,10f);line(-4f,10f,4f,10f)
-   }
+   "mic"->mic(c)
    "edit"->{line(0f,-9f,0f,9f);line(-3.5f,-10f,0f,-8.5f,3.5f,-10f);line(-3.5f,10f,0f,8.5f,3.5f,10f);line(-6f,-3.5f,-9.5f,0f,-6f,3.5f);line(6f,-3.5f,9.5f,0f,6f,3.5f)}
    "snip"->{
     path.reset();path.moveTo(-6f,-9.5f);path.lineTo(6f,-9.5f);path.lineTo(6f,9.5f);path.lineTo(0f,5f);path.lineTo(-6f,9.5f);path.close();c.drawPath(path,ink)

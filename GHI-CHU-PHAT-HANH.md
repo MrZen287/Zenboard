@@ -1,3 +1,28 @@
+# Zenboard 0.9.16 · mã 55
+
+- Sửa lỗi đảo phím khi gõ Telex, kể cả khi chạm đúng tâm phím. Giữ kết quả khi nhấn lặp để bỏ dấu.
+- Trong Gõ tắt → Tự học, có thể tìm và quên từng từ cùng các cụm từ và quy tắc sửa liên quan.
+- Cải thiện học từ sau khi gõ lại, ưu tiên cách sửa hay dùng khi các gợi ý bằng điểm và giảm ảnh hưởng của lần chạm lệch bất thường.
+- Thêm 10 hiệu ứng gõ phím: Pháo hoa, Trái tim, Bong bóng, Cánh hoa, Tia điện, Giọt mực, Vệt sáng, Lan phím, Bông tuyết, Đốm lửa.
+- Giao diện Berry có thêm kiểu Thanh kim loại: phím đen tách rời, thanh bạc giữa các hàng, số nhỏ ở góc hàng trên, phím A và L nới rộng. Phím cách để trống. Chọn trong Giao diện, mục Berry.
+- Gõ phép tính như 25*4 là kết quả hiện ngay trên phím, chạm để chèn. Gõ dấu = vẫn dùng được như cũ. Ngày tháng, số điện thoại và khoảng số không bị coi là phép tính.
+- Hướng dẫn trên bàn phím có thêm bước gọi điện từ thanh dán và làm toán. Mỗi lần cài bản mới, hướng dẫn hiện lại một lần; bấm × thì thôi tới bản sau.
+- Phím !#1 nay là !# kèm hình micro: chạm để mở ký hiệu, giữ để nói.
+- Bấm lệch phím ít ra từ sai hơn: vùng chạm và cách sửa từ được chỉnh lại theo số đo mô phỏng ngón tay.
+- Vẽ nhẹ hơn: hàng phím và nền kính được giữ sẵn hình, hỗ trợ hiệu ứng ở 120 Hz trên Android 15 trở lên.
+
+# Zenboard 0.9.15 · mã 54
+
+- Hiệu ứng thần đèn khi dán: chỗ thu nhỏ rơi vào giữa đoạn chữ sắp hiện ra, tính theo bề rộng đoạn và khung ô nhập, đoạn nhiều dòng thì vào giữa khối.
+- Vuốt lên từ hàng số: thanh bộ nhớ tạm trượt lên, kể cả khi đã đóng hoặc chép từ lâu. Kéo xuống trên hàng số hoặc ngay trên thanh thì thanh trượt xuống. Thanh đang ẩn thì vuốt xuống vẫn mở ký hiệu như cũ.
+- Đoạn chép là số điện thoại thì có nút gọi ở bên trái, là email thì có nút soạn thư. Bấm nút là gọi hoặc mở thư mới luôn, chạm vào chữ vẫn là dán. Lần đầu gọi, Android hỏi quyền Điện thoại; từ chối thì mở trang quay số.
+- Địa chỉ email có số (như an123@gmail.com) nay cũng hiện trên thanh, trước đây bị coi là mật khẩu.
+- Hướng dẫn trên bàn phím có thêm bước gọi thanh dán.
+
+# Zenboard 0.9.14 · mã 53
+
+- Sửa lỗi văng khi dùng giao diện kính lỏng rồi kéo ngón tay trên nút của thanh công cụ.
+
 # Zenboard 0.9.13 · mã 52
 
 - Vuốt phải hoàn tác hiển thị chữ theo ngón tay, kéo ngược để ẩn bớt.

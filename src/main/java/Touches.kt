@@ -30,8 +30,12 @@ class Touches private constructor(private val keys:String,val fits:List<FloatArr
  override fun hashCode()=keys.hashCode()
  companion object{
   val NONE=Touches("",emptyList())
-  /** Chỗ chạm cách tâm phím một lượng này (dp) là lệch bình thường. Khoảng 1,6 mm. */
-  const val SPREAD=10f
+  /**
+   * Chỗ chạm cách tâm phím một lượng này (dp) là lệch bình thường, khoảng 1,9 mm, nhưng không quá [SHARE] bề rộng phím.
+   * Chọn bằng cách gõ lại văn bản không có trong dữ liệu với tay lệch 1,3 và 1,75 mm (10 cũng 0,253 trước đây để lại nhiều lỗi hơn).
+   */
+  const val SPREAD=12f
+  const val SHARE=.33f
   /** [dx], [dy] là khoảng cách tới tâm phím, cùng đơn vị với [spread]. */
   fun fit(dx:Float,dy:Float,spread:Float)=-.5f*(dx*dx+dy*dy)/(spread*spread)
  }
@@ -107,9 +111,12 @@ class Speller(private val model:WordModel){
    offer(f.words[i],f.shares[i],most+SLIP)
   }}
   if(best<0)return null
+  // Chữ có thật mà mọi lần chạm đều gần giữa phím thì người gõ đã nhắm đúng, giữ nguyên.
+  if(known && typed.indices.all{g[it][typed[it]]>CENTER})return null
   var literal=0.0
   for(j in 0 until n)literal+=g[j][typed[j]]
-  val stay=if(known)maxOf(own,literal+RARE)+SURE else literal+ODD+(if(foreign)FOREIGN else 0.0)
+  // Chữ lạ dài thì hiếm khi là chữ lóng hay viết tắt nên dễ đổi hơn. Chữ lạ hai ba phím ("dm", "bs", "on") thì giữ chặt hơn.
+  val stay=if(known)maxOf(own,literal+RARE)+SURE else literal+ODD-LONGER*maxOf(0,n-4)+(if(n<=3)SHORT else 0.0)+(if(foreign)FOREIGN else 0.0)
   return if(top>stay)words[best] else null
  }
  private companion object{
@@ -118,7 +125,11 @@ class Speller(private val model:WordModel){
   /** Trừ điểm cho đảo, thừa, thiếu phím. */
   const val SLIP=-8.5
   /** Phần cộng cho từ có thật đang hiện, và điểm của chữ không có trong từ điển. */
-  const val SURE=8.0;const val ODD=-14.0;const val FOREIGN=7.0
+  const val SURE=7.0;const val ODD=-14.0;const val FOREIGN=7.0
+  /** Phần trừ thêm cho mỗi phím quá bốn của chữ lạ, và phần cộng cho chữ lạ ngắn. */
+  const val LONGER=4.0;const val SHORT=4.0
+  /** Lần chạm hợp với phím đã gõ hơn mức này là gần giữa phím (khoảng một phần tư bề rộng). */
+  const val CENTER=-.5
   val RARE=ln(1e-7)
  }
 }

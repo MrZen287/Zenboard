@@ -86,7 +86,7 @@ class Settings:Activity(){
  }
  private fun exists(id:String)=id==FIND || groups.any{it.id==id}
  private fun asked(i:Intent?)=i?.getStringExtra("page")?.takeIf(::exists).orEmpty()
- override fun onNewIntent(i:Intent){super.onNewIntent(i);setIntent(i);asked(i).let{if(it.isNotEmpty()){searched=false;build(it)}}}
+ override fun onNewIntent(i:Intent){super.onNewIntent(i);setIntent(i);if(i.getBooleanExtra("coach",false))stage.post{relearn()};asked(i).let{if(it.isNotEmpty()){searched=false;build(it)}}}
  override fun onSaveInstanceState(out:Bundle){super.onSaveInstanceState(out);out.putString("page",page);out.putString("query",query);out.putBoolean("searched",searched);guide?.let{out.putInt("guide",it.step)}}
  override fun onConfigurationChanged(c:android.content.res.Configuration){
   super.onConfigurationChanged(c)
@@ -104,7 +104,7 @@ class Settings:Activity(){
  /** Bước đang xem dở khi màn hình bị dựng lại, ví dụ lúc đổi sáng tối. */
  private var unfinished=-1
  /** Máy mới cài: Zenboard vừa thành bàn phím đang dùng thì chỉ cách dùng, đúng một lần. */
- private fun welcome(){drawStatus(false);if(unfinished>=0)guide(unfinished) else if(state==2 && page.isEmpty() && p.getInt(CoachPlan.KEY,0)==0 && !coached){coached=true;p.edit().putInt(Guide.KEY,Guide.SEEN).apply();practice()}}
+ private fun welcome(){drawStatus(false);if(unfinished>=0)guide(unfinished) else if(state==2 && page.isEmpty() && CoachPlan.due(this) && !coached){coached=true;p.edit().putInt(Guide.KEY,Guide.SEEN).apply();practice()}}
  private var coached=false
  /** Mở ô gõ thử với bàn phím thật, hướng dẫn chạy ngay trên đó. Bấm × hoặc học hết thì không tự hiện lại. */
  private fun practice(){
@@ -527,7 +527,7 @@ class Settings:Activity(){
  /** Ghi lại giá trị đang dùng của từng nhóm, chỉ vẽ lại bàn phím thu nhỏ khi giao diện thật sự đổi. */
  private fun sync(){
   for((g,_,now) in rows)g.now().let{if(now.text.toString()!=it)now.text=it}
-  val look=listOf("skin","shape","gapX","gapY","clear","photoFocus","glassStyle","frost","bend","rim","spring","glassDynamic").joinToString{"${p.all[it]}"}+p.getBoolean("photo",false)+Photo.exists(this)+night+previewRows().size
+  val look=listOf("skin","berryStyle","shape","gapX","gapY","clear","photoFocus","glassStyle","frost","bend","rim","spring","glassDynamic").joinToString{"${p.all[it]}"}+p.getBoolean("photo",false)+Photo.exists(this)+night+previewRows().size
   if(look==worn)return
   worn=look
   // Lần đầu: để danh sách hiện ra trước, bàn phím thu nhỏ vẽ ngay sau đó.
@@ -627,6 +627,39 @@ class Settings:Activity(){
   }
  }
  private fun pairs()=p.getString("pairs","ko=không\ndc=được\nđc=được\nntn=như thế nào").orEmpty().lines()
+ private fun wordHistory(){
+  Personal.vocabulary{words,rules->
+   if(isDestroyed || isFinishing || built!="short")return@vocabulary
+   val search=android.widget.EditText(this).apply{
+    hint="Tìm từ đã học";isSingleLine=true
+    imeOptions=android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+    inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+   }
+   val adapter=android.widget.ArrayAdapter(this,android.R.layout.simple_list_item_1,words)
+   val list=android.widget.ListView(this).apply{this.adapter=adapter}
+   val body=android.widget.LinearLayout(this).apply{
+    orientation=android.widget.LinearLayout.VERTICAL
+    addView(search);addView(list,android.widget.LinearLayout.LayoutParams(-1,0,1f))
+   }
+   val dialog=android.app.AlertDialog.Builder(this).setTitle("${words.size} từ · $rules quy tắc tự sửa")
+    .setView(body).setNegativeButton("Đóng",null).create()
+   dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+   dialog.show()
+   dialog.window?.setLayout(-1,(resources.displayMetrics.heightPixels*.72f).toInt())
+   search.addTextChangedListener(object:android.text.TextWatcher{
+    override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+    override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){adapter.filter.filter(s)}
+    override fun afterTextChanged(s:android.text.Editable?){}
+   })
+   list.setOnItemClickListener{_,_,i,_->
+    val word=adapter.getItem(i)?:return@setOnItemClickListener
+    ask("Quên từ đã chọn?","Xóa từ, cụm từ và quy tắc sửa liên quan. Giữ nguyên gõ tắt tự tạo.",yes="Quên"){
+     dialog.dismiss()
+     Personal.forgetEverywhere(word){if(!isDestroyed && !isFinishing && built=="short"){reload();wordHistory()}}
+    }
+   }
+  }
+ }
  private fun shortcuts(b:LinearLayout){
   Card(b).toggle("short","Dùng gõ tắt","Bấm cách để thay chữ tắt. ngdd → ngày, thgdd → giờ, phbanr (Telex) → phiên bản Zenboard.",true)
   if(probe!=null){Card(b,"Danh sách").apply{button("Thêm từ gõ tắt"){};button("Sửa cả danh sách dạng văn bản"){}};Card(b,"Chữ tắt chỉ gợi ý").button("Thêm chữ tắt chỉ gợi ý"){};return}
@@ -660,6 +693,7 @@ class Settings:Activity(){
   list();Snips.load(this){if(!isDestroyed && built=="short")list()}
   Personal.start(applicationContext)
   Card(b,"Tự học").apply{
+   button("Từ đã học và thống kê","Tìm và quên từng từ, kể cả trong cụm từ và quy tắc sửa"){wordHistory()}
    val list=Personal.learned()
    val places=Personal.addresses()
    val phones=Personal.phones
@@ -748,6 +782,7 @@ class Settings:Activity(){
   Card(b,"Bộ giao diện").tiles("skin","Kiểu bàn phím",SKINS,"Ở kiểu Berry, vuốt xuống để xem ký hiệu hoặc giữ phím chữ để gõ ký hiệu phụ.",3,{skin(it,0)},listOf("z e n","|a b|"),34){refresh();shapes()}
   Card(b,"Cử chỉ trên mọi giao diện").toggle("berrySwipe","Vuốt trên phím chữ","Trái để xóa từ, phải để lấy lại từng từ trong 20 giây, xuống để mở ký hiệu. Khi ẩn hàng số, vuốt trái từ dấu chấm để mở emoji.",true)
   Card(b,"Berry").apply{
+   choice("berryStyle","Kiểu Berry","Cổ điển","Thanh kim loại",note="Thanh kim loại: phím tách rời, có thanh bạc giữa các hàng, số nhỏ ở góc hàng trên. Chọn Berry ở trên để dùng.",needs={int("skin",2)==Skin.BERRY}){refresh()}
    toggle("berryPanels","Trượt chậm để mở bảng","Kéo từ 0,38 đến 0,65 giây. Sang phải mở mẫu câu, sang trái mở số. Vuốt nhanh để xóa hoặc khôi phục.",false,{p.getBoolean("berrySwipe",true)})
    toggle("berryDigits","Hàng số riêng của Berry","Mặc định dùng bốn hàng như BlackBerry. VNI luôn có hàng số.",false)
    toggle("berryShelf","Thanh công cụ Berry","Mẫu câu, emoji, cài đặt, chỉnh văn bản và bộ nhớ tạm.",true)
@@ -762,7 +797,7 @@ class Settings:Activity(){
    slider("rim","Ánh viền","",58,58,needs=glass){soon()}
    slider("spring","Đàn hồi","",55,55,needs=glass){soon()}
   }
-  Card(b,"Hiệu ứng khi bấm").choice("press","Kiểu hiệu ứng",*PressLayer.names,note="Cần bật Hiệu ứng mượt trong mục Rung và hiệu ứng.",needs=on("motion")){refresh();board?.demo()}
+  Card(b,"Hiệu ứng khi bấm").choice("press","Kiểu hiệu ứng",*PressLayer.names,order=PressLayer.order,note="Cần bật Hiệu ứng mượt trong mục Rung và hiệu ứng.",needs=on("motion")){refresh();board?.demo()}
   var keys:Card?=null
   rest{keys=Card(b,"Nút").apply{shapes=tiles("shape","Hình dáng nút",Skin.shapes.toList(),"",3,{skin(int("skin",2),it)},listOf("a b"),44){refresh()}}}
   rest{keys?.slider("gapX","Khoảng cách ngang","",50,50){soon()}}
@@ -798,10 +833,10 @@ class Settings:Activity(){
    button("Kéo thả phím chữ","Đổi chỗ hai chữ hoặc chạm để nới rộng phím"){KeyEditor.open(this@Settings)}
   }
   Card(b,"Bảng ký hiệu").apply{
-   toggle("sideDigits","Cụm số 3 × 4","Chạm !#1 để mở bốn hàng. Nút 1234 đổi nhanh sang hàng số ngang.",false){gate()}
+   toggle("sideDigits","Cụm số 3 × 4","Chạm !# để mở bốn hàng. Nút 1234 đổi nhanh sang hàng số ngang.",false){gate()}
    toggle("leftPad","Đặt cụm số bên trái","Tắt để đặt số bên phải.",false,needs=on("sideDigits",false))
   }
-  Card(b,"Hàng số").toggle("hideDigits","Ẩn hàng số phía trên","Giữ phím q đến p để gõ số, hoặc chạm !#1. Khi bật cử chỉ, vuốt trái từ dấu chấm để mở emoji. Khi gõ VNI thì hàng số luôn hiện vì cần để bỏ dấu.",needs={p.getInt("input",0)!=1}){if(wide)sync()}
+  Card(b,"Hàng số").toggle("hideDigits","Ẩn hàng số phía trên","Giữ phím q đến p để gõ số, hoặc chạm !#. Khi bật cử chỉ, vuốt trái từ dấu chấm để mở emoji. Khi gõ VNI thì hàng số luôn hiện vì cần để bỏ dấu.",needs={p.getInt("input",0)!=1}){if(wide)sync()}
   Card(b,"Khi mở máy ra").apply{
    val split={p.getInt("layoutOpen",0)==Fold.SPLIT}
    choice("layoutOpen","Bố cục khi mở",*OPEN,note="Chia đôi: mỗi nửa nằm sát một ngón cái."){Sizes.forget(p,Sizes.EDGE)}
@@ -824,10 +859,10 @@ class Settings:Activity(){
  private fun toolbar(b:LinearLayout){
   val able=on("tools")
   Card(b).apply{
-   toggle("tools","Cho phép mở thanh công cụ","Giữ dấu phẩy để mở. Giữ ABC hoặc !#1 để nói. Tùy chỉnh thao tác giữ phím cách trong Bố cục.",true)
+   toggle("tools","Cho phép mở thanh công cụ","Giữ dấu phẩy để mở. Giữ ABC hoặc !# để nói. Tùy chỉnh thao tác giữ phím cách trong Bố cục.",true)
    toggle("faces","Gợi ý emoji khi gõ :))","Gõ :)) hoặc :v, :(, <3 thì hiện vài emoji để chọn, kể cả khi thanh công cụ đang tắt",true)
    toggle("wordIcons","Gợi ý emoji theo từ","Gõ sinh nhật, cà phê, cảm ơn thì có emoji hợp nghĩa trong dải từ gợi ý. Cần đặt Từ gợi ý hiện ở trên thanh hoặc cả hai",true)
-   toggle("calc","Tính nhanh khi gõ dấu =","Gõ 250k x 3 = thì hiện 750k để chạm chèn vào",true)
+   toggle("calc","Tính nhanh khi gõ phép tính","Gõ 25*4 là hiện 100, gõ 250k x 3 là hiện 750k. Chạm để chèn vào",true)
    toggle("tails","Gợi ý đuôi email và trang web","Gõ tên trong ô email thì hiện @gmail.com, gõ tên trang thì hiện .com, .vn, .com.vn để chạm chèn vào. Địa chỉ bạn hay gõ cũng hiện, giữ vào để quên",true)
    toggle("quick","Gợi ý thông tin hay dùng và chữ tắt","Gõ vài ký tự đầu của số điện thoại, địa chỉ nhà, hoặc gõ đúng chữ tắt thì hiện nội dung để chạm chèn vào. Nhập ở trang Mẫu câu",true)
    toggle("lineTone","Gợi ý thêm dấu cả câu","Gõ không dấu từ ba từ trở lên thì hiện nút Thêm dấu. Chạm mới đổi, bấm xóa ngay sau đó để trả lại",true)
@@ -1018,7 +1053,7 @@ class Settings:Activity(){
    text("Vuốt hàng phím trên cùng sang trái để mở emoji, vuốt sang phải ở bất kỳ đâu để quay lại.")
    text("Thanh dán: chạm một viên để dán, giữ để xem nhiều chữ hơn, vuốt lên để bỏ viên đó, bấm × để xóa hết khỏi thanh.")
    text("Giữ dấu phẩy để mở thanh công cụ. Trượt trên phím cách để di chuyển con trỏ. Vuốt phím xóa sang trái để xóa cả từ.")
-   text("Giữ !#1 hoặc ABC để nói. Thanh công cụ có chỉnh văn bản, chỉnh cỡ bàn phím, bộ nhớ tạm, mẫu câu và bàn phím nổi.")
+   text("Giữ !# hoặc ABC để nói. Thanh công cụ có chỉnh văn bản, chỉnh cỡ bàn phím, bộ nhớ tạm, mẫu câu và bàn phím nổi.")
    text("Muốn sửa dấu chữ đã viết thì đặt con trỏ ngay sau chữ đó rồi gõ thêm dấu.")
   }
   Card(b,"Quyền riêng tư và giấy phép").apply{

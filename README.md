@@ -1,4 +1,4 @@
-# Zenboard 0.9.5
+# Zenboard 0.9.16
 
 Trong Giới thiệu, nhấn Kiểm tra cập nhật để so sánh với bản phát hành ổn định trên GitHub. Chỉ khi bấm nút, Zenboard mới truy vấn API công khai. GitHub nhận địa chỉ IP và thông tin yêu cầu mạng, không nhận văn bản đã gõ. Nếu có bản mới, nút tải mở trình duyệt. Kiểm tra và cài đặt là hai thao tác riêng.
 
@@ -11,7 +11,7 @@ Trong Bố cục, bật chọn chữ bằng cách giữ Space, kéo thả chữ,
 
 Chỉnh văn bản → Rà lỗi cho phép sửa nhiều lỗi đã biết. Dùng Thêm dấu để sửa câu trộn chữ Telex và không dấu. Nhấn xóa ngay để hoàn tác.
 
-Bật Bố cục → Cụm số 3 × 4 rồi chạm !#1. Phím 1234 chuyển qua lại giữa hai bố cục. ABC trở về chữ.
+Bật Bố cục → Cụm số 3 × 4 rồi chạm !#. Phím 1234 chuyển qua lại giữa hai bố cục. ABC trở về chữ.
 
 Ghi phím báo lỗi mặc định tắt. Chỉ theo dõi bộ nhớ tạm khi bàn phím hiện ở ô thông thường.
 
@@ -23,7 +23,7 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 
 ## Thao tác nhanh
 
-- Chạm !#1 hoặc ABC để đổi bảng phím. Giữ 420 ms để nhập giọng nói. Lần đầu cần cấp quyền mic.
+- Chạm !# hoặc ABC để đổi bảng phím. Giữ 420 ms để nhập giọng nói. Lần đầu cần cấp quyền mic.
 - Giữ dấu phẩy để mở tiện ích. Chỉnh thứ tự tối đa bốn nút trong trang Thanh công cụ. Rà lỗi nằm trong Chỉnh văn bản và Báo lỗi gõ nằm trong Cài đặt.
 - Vuốt lên phím có từ gợi ý để chọn: từ dính theo ngón tay, rung nhẹ và sáng lên khi đủ ngưỡng, nhấc tay thì chữ bay thẳng lên và mờ dần trong 340 ms. Kéo xuống lại để hủy.
 - Gõ mặt cười như :)), :v, :(, <3 thì thanh công cụ hiện vài emoji. Chạm lần đầu để thay mặt cười, chạm tiếp để thêm. Gõ phím khác thì thanh tự ẩn. Tắt trong Thanh công cụ.
@@ -35,7 +35,7 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 - Email và trang web bạn gõ trọn được nhớ trên máy, lần sau gõ vài chữ đầu là hiện lại. Giữ gợi ý để quên.
 - Nhập số điện thoại, địa chỉ nhà và dòng hay dùng trong Cài đặt, trang Mẫu câu. Gõ ba ký tự đầu, không cần dấu, thì hiện nguyên dòng. Ô điện thoại còn trống thì mời sẵn số.
 - Đặt chữ tắt cho số tài khoản hay đoạn dài trong trang Gõ tắt, mục Chữ tắt chỉ gợi ý. Gõ đúng chữ tắt thì nội dung hiện ra, chạm mới thay.
-- Ẩn hàng số trong Bố cục, mục Hàng số. Khi ẩn: giữ phím q đến p để gõ 1 đến 0, khi bật cử chỉ thì vuốt trái từ dấu chấm để mở emoji, trang !#1 vẫn có hàng số. Gõ VNI thì hàng số luôn hiện.
+- Ẩn hàng số trong Bố cục, mục Hàng số. Khi ẩn: giữ phím q đến p để gõ 1 đến 0, khi bật cử chỉ thì vuốt trái từ dấu chấm để mở emoji, trang !# vẫn có hàng số. Gõ VNI thì hàng số luôn hiện.
 - Trong Bố cục, mục Một tay, có thể dồn bàn phím về bên trái hoặc bên phải khi dùng màn hẹp. Màn rộng vẫn dùng bố cục đầy đủ hoặc chia đôi như trước.
 - Trong bảng emoji, nút 🔍 mở các từ khóa tiếng Việt như cười, buồn, cảm ơn, đồng ý, cà phê, hoa, quà… Chạm từ khóa để lọc emoji, không cần gõ.
 - Vuốt phím xóa sang trái rồi nhấc tay để xóa theo từ, viên chữ trên phím cho biết sẽ xóa mấy từ. Kéo về điểm bắt đầu để hủy.

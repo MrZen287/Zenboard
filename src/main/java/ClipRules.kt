@@ -21,7 +21,9 @@ object ClipRules {
    (t.length>=8 && t.none{it.isWhitespace()} && t.any{it.isLetter()} && t.any{it.isDigit()} && !t.startsWith("https://"))
  }
  private val site=Regex("""(?i)^(?:https?://|www\.)[^\s/?#]+\S*$""")
- private val phone=Regex("""^(?:\+?84|0)[ .-]?\d(?:[ .-]?\d){7,9}$""")
+ /** Số Việt Nam, tổng đài 1800/1900 và số quốc tế có dấu cộng. */
+ private val phone=Regex("""^(?:(?:\+?84|0)[ .-]?\d(?:[ .-]?\d){7,9}|1[89]00(?!\d*000$)(?![ .-]?(?:1[89]|20)\d\d$)(?:[ .-]?\d){4}(?:(?:[ .-]?\d){2})?|\+[1-9](?:[ .-]?\d){7,14})$""")
+ private val email=Regex("""(?i)^(?:mailto:)?[a-z0-9._%+-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$""")
  /**
   * Nội dung hiện trên thanh dán, chỉ nằm trong bộ nhớ chừng một phút. Lỏng hơn [sensitive] (dùng khi lưu lâu dài):
   * câu có số năm, giá tiền hay số điện thoại vẫn hiện, còn mật khẩu và khóa thì không.
@@ -29,6 +31,7 @@ object ClipRules {
  fun clip(text:String,time:Long,codes:Boolean=true,others:Boolean=true):Clip?{
   val t=text.trim()
   if(t.isEmpty() || privateLink.containsMatchIn(t))return null
+  if(email.matches(t))return if(!others)null else t.replaceFirst(Regex("(?i)^mailto:"),"").let{Clip(it,it,Clip.Kind.EMAIL,time)}
   if(site.matches(t))return if(!others)null else Clip(t,t.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringAfter('@').removePrefix("www."),Clip.Kind.LINK,time)
   val code=otp(t)
   if(code!=null && (label.containsMatchIn(t) || code.length==6))

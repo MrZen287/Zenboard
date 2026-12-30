@@ -9,6 +9,13 @@ internal fun frameTime()=AnimationUtils.currentAnimationTimeMillis()*1_000_000L
 /** Số giây từ khung hình [last] tới [now]. Khung đầu tiên coi như một nhịp 120 Hz. */
 internal fun frameStep(last:Long,now:Long)=if(last==0L)1/120f else ((now-last)/1e9f).coerceIn(0f,.034f)
 
+/** Hiệu ứng ngắn cần đủ nhịp của màn 120 Hz, Android 15 trở lên hay hạ xuống 60 khi thấy phần chuyển động nhỏ. */
+internal fun lively(vararg views:android.view.View?){
+ if(android.os.Build.VERSION.SDK_INT>=35)for(v in views)v?.requestedFrameRate=android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+}
+/** Tốc độ hiệu ứng của máy, 1 là bình thường. */
+internal fun pace()=if(android.os.Build.VERSION.SDK_INT>=33)android.animation.ValueAnimator.getDurationScale().coerceIn(.25f,20f) else 1f
+
 /** Lò xo tắt dần tới hạn: đổi đích giữa chừng vẫn liền mạch, không giật. */
 internal class Spring(var x:Float){
  var v=0f

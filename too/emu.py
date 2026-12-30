@@ -9,7 +9,7 @@ results = []
 
 
 def sh(cmd, check=False):
-    r = subprocess.run(["adb", "shell", cmd], capture_output=True, text=True, timeout=90)
+    r = subprocess.run(["adb", "shell", cmd], capture_output=True, text=True, errors="replace", timeout=90)
     if check and r.returncode:
         print(cmd, r.stdout, r.stderr)
     return r.stdout.strip()
@@ -189,7 +189,7 @@ def settings_pages(tag):
 def prefs(**kw):
     """Ghi thẳng cài đặt của bản Test (bản debug nên dùng được run-as)."""
     sh(f"am force-stop {PKG}")
-    kw.setdefault("coach", 1)  # lớp hướng dẫn che chỗ của các bài thử khác
+    kw.setdefault("coach", 99999)  # lớp hướng dẫn che chỗ của các bài thử khác
     rows = "".join(f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>' for k, v in kw.items())
     with open("prefs.xml", "w") as f:
         f.write(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name=\"foldGeometry\" value=\"true\"/>{rows}</map>")
@@ -666,7 +666,7 @@ def huong_dan(tat=False):
         act(); time.sleep(.5); shot(f"hd-{i + 1}-{name}-xong")
         # Máy ảo khựng thì cú vuốt có lúc thành giữ phím, làm lại như người dùng.
         for lan in (1, 2):
-            if i == 8 or wait(lambda: at() != i, 4):
+            if i == 11 or wait(lambda: at() != i, 4):
                 break
             print(f"  bước {i + 1} làm lại lần {lan}", flush=True); shot(f"hd-{i + 1}-{name}-lai-{lan}")
             if name == "con-tro":
@@ -675,11 +675,11 @@ def huong_dan(tat=False):
 
     if tat:
         begin(); shot("hd-truoc-khi-tat")
-        sh(f"input tap {int(1080 - 36 * d)} {int(k.top - 73 * d)}"); wait(lambda: done() == 1); time.sleep(.5); shot("hd-tat")
-        check("bấm × thì bỏ hẳn", done(), 1)
+        sh(f"input tap {int(1080 - 36 * d)} {int(k.top - 73 * d)}"); wait(lambda: done() > 1); time.sleep(.5); shot("hd-tat")
+        check("bấm × thì thôi cho tới bản sau", done(), lambda v: v > 1)
         restart(); open_field(); time.sleep(1); shot("hd-mo-lai")
         k.clear(); k.tap("oke"); time.sleep(.5)
-        check("mở lại không hiện hướng dẫn", (done(), text().strip().lower()), (1, "oke"))
+        check("mở lại không hiện hướng dẫn", (done() > 1, text().strip().lower()), (True, "oke"))
         sh("wm size 1968x2184"); time.sleep(3); begin(); time.sleep(2); shot("hd-man-rong")
         sh("wm size 1080x2520")
         return
@@ -709,11 +709,162 @@ def huong_dan(tat=False):
     ny = int(k.pos["q"][1] - k.row)
     step(6, "emoji", lambda: sh(f"input swipe 900 {ny} 300 {ny} 260"))
     step(7, "ve-phim", lambda: sh(f"input swipe 200 {k.pos['g'][1]} 900 {k.pos['g'][1]} 260"))
-    step(8, "dan", lambda: sh(f"input tap {int(70 * d)} {int(y - 96 * d)}"))
-    wait(lambda: done() == 1); time.sleep(.5); shot("hd-het")
-    check("học hết thì đánh dấu xong", done(), 1)
+    step(8, "goi-thanh", lambda: sh(f"input swipe 540 {ny} 540 {ny - 190} 200"))
+    step(9, "dan", lambda: sh(f"input tap {int(70 * d)} {int(y - 96 * d)}"))
+    step(10, "goi-dien", lambda: sh(f"input tap {int(24 * d)} {int(y - 96 * d)}"))
+
+    def tinh():
+        sh(f"input tap {int((15 + 105 * 3.5) / 1080 * 1080)} {ny}"); time.sleep(1); shot("hd-12-ket-qua")
+        sh(f"input tap 400 {int(y - 96 * d)}")
+    step(11, "lam-toan", tinh)
+    wait(lambda: done() > 1); time.sleep(.5); shot("hd-het")
+    check("học hết thì đánh dấu xong", done(), lambda v: v > 1)
     k.tap("xin chafo "); time.sleep(.6)
     check("sau hướng dẫn gõ bình thường", text().strip().lower(), "xin chào")
+
+
+def kinh(what):
+    """Kính lỏng: kéo cỡ, kéo khung nổi và lật trang nhiều lần, tiến trình bàn phím không được chết."""
+    d = 420 / 160
+    pid = lambda: sh(f"pidof {PKG}").strip()
+    mem = lambda: re.findall(r"(Native Heap|Graphics|TOTAL PSS):\s+(\d+)", sh(f"dumpsys meminfo {PKG}"))
+
+    def go(x1, y1, x2, y2, ms):
+        sh(f"input swipe {int(x1)} {int(y1)} {int(x2)} {int(y2)} {ms}")
+
+    if what == "nut":
+        # Đặt tay lên từng nút của thanh công cụ rồi kéo: thanh này nằm ngoài khung phím.
+        for i in range(6):
+            prefs(skin=2); open_field(); k = Keys(1080, 2520, 420); before = pid()
+            x, y = k.pos[","]; bar = int(k.top - k.row / 2 + 4 * d / 2.7125 - 22 * d)
+            time.sleep(1.5); shot("kinh-nut-truoc-thanh")
+            for _ in range(5):
+                go(x, y, x, y, 900); time.sleep(1.5); shot(f"kinh-nut-thanh-{i}")
+                if risen("kinh-nut-truoc-thanh", f"kinh-nut-thanh-{i}", bar):
+                    break
+            check(f"thanh công cụ đã mở {i + 1}", risen("kinh-nut-truoc-thanh", f"kinh-nut-thanh-{i}", bar), True)
+            at = 1080 * (i + .5) / 6.145
+            go(at, bar, at + (260 if i < 3 else -260), bar + 10, 600); time.sleep(1); shot(f"kinh-nut-{i}")
+            check(f"kéo trên nút {i + 1} của thanh công cụ", pid() == before and before != "", True)
+        return
+    for style in ((0, 1) if what == "co" else (0, 2)):
+        prefs(skin=2, glassStyle=style, float=what == "noi"); open_field()
+        k = Keys(1080, 2520, 420); before = pid(); print("  bộ nhớ trước", mem(), flush=True); shot(f"kinh-{what}-{style}-0")
+        if what == "co":
+            x, y = k.pos[","]; bar = int(k.top - k.row / 2 + 4 * d / 2.7125 - 22 * d)
+            go(x, y, x, y, 700); time.sleep(1.5); sh(f"input tap {int(1080 * 3.5 / 6.145)} {bar}"); time.sleep(2); shot(f"kinh-co-{style}-khung")
+            top = k.top - k.row * .55 + 12 * d
+            for i in range(4):
+                go(270, top, 270, top - 420, 1500); time.sleep(.6); go(270, top - 400, 270, top + 60, 1500); time.sleep(.6)
+                go(270, 2200, 270, 1900, 1200); time.sleep(.6); go(270, 1900, 270, 2300, 1200); time.sleep(.6)
+                if pid() != before:
+                    break
+        elif what == "noi":
+            go(540, 1490, 540, 100, 1500); time.sleep(1); shot(f"kinh-noi-{style}-tren")
+            for i in range(5):
+                go(540, 130, 500, 2400, 1500); time.sleep(.6); go(540, 1700, 600, 60, 1500); time.sleep(.6)
+                if pid() != before:
+                    break
+        else:
+            ny = int(k.pos["q"][1] - k.row)
+            for i in range(6):
+                go(900, ny, 200, ny, 500); time.sleep(1); go(200, k.pos["g"][1], 950, k.pos["g"][1], 500); time.sleep(1)
+                if pid() != before:
+                    break
+        shot(f"kinh-{what}-{style}-sau"); print("  bộ nhớ sau", mem(), flush=True)
+        check(f"kính {style} kéo {what}: tiến trình còn sống", pid() == before and before != "", True)
+
+
+EFFECTS = {3: "phat-sang", 4: "gon-song", 5: "hat-sang", 6: "vien-neon", 9: "phao-hoa", 10: "trai-tim", 11: "bong-bong", 12: "canh-hoa", 13: "tia-dien", 14: "giot-muc", 15: "vet-sang", 16: "lan-phim", 17: "bong-tuyet", 18: "dom-lua"}
+
+
+def hieu_ung(which):
+    """Chụp từng hiệu ứng ở nhiều nấc, máy chạy chậm 12 lần."""
+    k = Keys(1080, 2520, 420); x, y = k.pos["g"]
+    for i in which:
+        prefs(press=i); open_field(); k.clear(); sh("settings put global animator_duration_scale 12"); time.sleep(1)
+        sh(f"input tap {x} {y}")
+        for n in range(6):
+            shot(f"hu-{EFFECTS[i]}-{n}")
+        check(f"{EFFECTS[i]} vẫn ra chữ", text().lower(), "g")
+        sh("settings put global animator_duration_scale 1")
+
+
+def berry2():
+    """Berry kiểu thanh kim loại: hình, chạm mép phím nới rộng, giữ phím ra số."""
+    d = 420 / 160; row = round(154 * d / 2.7125); base = 2520 - int(48 * d) - row // 2; u = 108
+    at = lambda r, c: (int(c * u), base - row * (3 - r))
+    tap = lambda r, c: (sh("input tap %d %d" % at(r, c)), time.sleep(.15))
+    prefs(skin=1, berryStyle=1); open_field(); sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); time.sleep(.6); shot("b2-gap")
+    tap(1, .15); tap(1, 9.85); time.sleep(.5)
+    check("chạm mép phím A và L", text().lower(), "al")
+    sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); time.sleep(.5)
+    sh("input swipe %d %d %d %d 700" % (at(0, .5) * 2)); time.sleep(.5)
+    check("giữ Q ra số 1", text(), "1")
+    sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); time.sleep(.5)
+    for r, c in ((2, 3), (0, 7.5), (2, 7), (3, 5)):  # x i n cách
+        tap(r, c)
+    time.sleep(1); shot("b2-goi-y"); check("gõ được chữ", text().lower().strip(), "xin")
+    tap(2, .7); time.sleep(.5); shot("b2-shift")
+    tap(3, .7); time.sleep(1); shot("b2-ky-hieu"); tap(3, .7); time.sleep(.6)
+    sh("wm size 1968x2184"); time.sleep(3); open_field(); time.sleep(1); shot("b2-mo")
+    sh("wm size 1080x2520"); time.sleep(3)
+    prefs(skin=1, berryStyle=1, berryDigits=True, berryShelf=False); open_field(); time.sleep(1); shot("b2-hang-so")
+    prefs(skin=1, berryStyle=1, float=True); open_field(); time.sleep(1); shot("b2-noi")
+    prefs(skin=1, berryStyle=0); open_field(); time.sleep(1); shot("b2-co-dien")
+    prefs(skin=1, berryStyle=1); sh(f"am start -W -n {PKG}/vn.labansung.Settings --es page theme"); time.sleep(3); shot("b2-cai-dat")
+    for i in range(3):
+        sh("input swipe 500 1900 500 900 300"); time.sleep(1.2); shot(f"b2-cai-dat-{i + 1}")
+
+
+def toan():
+    """Gõ phép tính là hiện kết quả, chạm thì chèn; và thẻ mời học ở ứng dụng khác."""
+    k = Keys(1080, 2520, 420); d = 420 / 160; ny = int(k.pos["q"][1] - k.row); y = bar_y(k)
+    num = lambda c: sh(f"input tap {int(15 + 105 * ('1234567890'.index(c) + .5))} {ny}")
+    open_field(); k.clear(); num("2"); num("5"); time.sleep(.3)
+    sh(f"input tap {k.pos['mode'][0]} {k.pos['mode'][1]}"); time.sleep(.8); shot("toan-ky-hieu")
+    sh(f"input tap {int(15 + 105 * 7.5)} {k.pos['a'][1]}"); time.sleep(.4)  # dấu *
+    sh(f"input tap {k.pos['mode'][0]} {k.pos['mode'][1]}"); time.sleep(.8)
+    num("4"); time.sleep(.8); shot("toan-hien")
+    # Xóa số 4 thì kết quả cũ phải cất, chạm vào chỗ đó không được chèn gì.
+    k.tap("<"); time.sleep(1.5); shot("toan-xoa"); sh(f"input tap 400 {y}"); time.sleep(.8)
+    check("xóa bớt số thì không chèn kết quả cũ", text(), lambda t: "100" not in t and "=" not in t)
+    k.clear(); num("2"); num("5"); time.sleep(.3)
+    sh(f"input tap {k.pos['mode'][0]} {k.pos['mode'][1]}"); time.sleep(.8)
+    sh(f"input tap {int(15 + 105 * 7.5)} {k.pos['a'][1]}"); time.sleep(.4)
+    sh(f"input tap {k.pos['mode'][0]} {k.pos['mode'][1]}"); time.sleep(.8)
+    num("4"); time.sleep(.8); sh(f"input tap 400 {y}"); time.sleep(.8); shot("toan-chen")
+    check("25*4 chạm kết quả", text(), lambda t: t in ("25*4=100", "25×4=100"))
+    prefs(coach=0); restart(); sh("am start -W -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact"); time.sleep(4)
+    for _ in range(6):
+        n = field()
+        if n is not None: break
+        time.sleep(2)
+    if n is not None:
+        cx, cy = center(n); sh(f"input tap {cx} {cy}"); time.sleep(2); shot("moi-hoc")
+        sh(f"input tap {int(1080 - 110 * d)} {int(k.top - k.row / 2 - 26 * d)}"); 
+        for _ in range(12):
+            time.sleep(2)
+            if "vn.labansung.Settings" in sh("dumpsys activity activities | grep -i resumed"): break
+        time.sleep(4); shot("moi-hoc-tap-thu")
+        check("bấm Tập thử thì mở hướng dẫn", "vn.labansung.Settings" in sh("dumpsys activity activities | grep -i resumed"), True)
+
+
+def muot():
+    """So thời gian vẽ khi hàng phím được giữ sẵn hình và khi vẽ lại từng phím. Chạy xen kẽ để công bằng."""
+    k = Keys(1080, 2520, 420)
+    for turn in range(2):
+        for skin in (0, 2):
+            for flag in (False, True):
+                prefs(skin=skin, rowLayer=flag, press=3); open_field(); k.clear(); k.tap("hoom nay "); time.sleep(.5)
+                sh(f"dumpsys gfxinfo {PKG} reset"); a = time.time()
+                k.tap("trowif ddepj ", 0); x, y = k.pos["k"]; sh(f"input swipe {x} {y} {x - 330} {y} 400"); time.sleep(2)
+                g = sh(f"dumpsys gfxinfo {PKG}")
+                pick = lambda s: (re.search(s + r":? *(\S+)", g) or [0, "?"])[1]
+                print("MƯỢT", "kính" if skin else "thường", "giữ hình" if flag else "vẽ lại", "khung", pick("Total frames rendered"), "p50", pick("50th percentile"), "p90", pick("90th percentile"), "gpu50", pick("50th gpu percentile"), "gpu90", pick("90th gpu percentile"), flush=True)
+                results.append((True, f"mượt {'kính' if skin else 'thường'} {'giữ hình' if flag else 'vẽ lại'} lần {turn + 1}", " ".join(pick(s) for s in ("Total frames rendered", "50th percentile", "90th percentile", "50th gpu percentile", "90th gpu percentile"))))
+    built = [int(v) for v in re.findall(r"Dựng phím: (\d+) us", sh("logcat -d -s Zenboard:D"))]
+    results.append((True, "dựng phím us", sorted(built)))
 
 
 def hinh_vuot():
@@ -749,17 +900,103 @@ def hinh_vuot():
     sh("cmd uimode night no")
 
 
+def risen(one, two, y):
+    """Dải ngang ở [y] có đổi hẳn giữa hai ảnh không, tức một thanh đã hiện hoặc đã ẩn."""
+    from PIL import Image, ImageChops
+    cut = lambda n: Image.open(f"{OUT}/{n}.png").convert("L").crop((0, y - 30, 1080, y + 30))
+    diff = ImageChops.difference(cut(one), cut(two)).histogram()
+    return sum(diff[12:]) > .25 * sum(diff)
+
+
+def settled(one, two, y, tries=6):
+    """Như [risen] nhưng máy ảo chậm thì chụp lại [two] thêm vài lần."""
+    for _ in range(tries):
+        if risen(one, two, y): return True
+        time.sleep(1); shot(two)
+    return False
+
+
+def bar_y(k):
+    d = 420 / 160
+    return int(k.top - k.row / 2 + 10 * d / 2.7125 - 4 * d / 2.7125 - 23 * d)
+
+
 def hinh_den():
+    """Thần đèn chạy chậm: vòi phải rơi vào giữa đoạn sắp hiện ra, cả khi đoạn dài hai dòng."""
     k = Keys(1080, 2520, 420)
     d = 420 / 160
-    y = int(k.top - k.row / 2 + 10 * d / 2.7125 - 4 * d / 2.7125 - 23 * d)
-    open_field(); copy_all(k, "mai gawpj nhes "); k.clear(); k.tap("hoom nay "); time.sleep(.5)
-    sh("settings put global animator_duration_scale 4"); time.sleep(.5)
-    sh(f"input tap {int(50 * d)} {y}")
-    for i in range(18):
-        shot(f"hinh-den-{i:02}")
-    sh("settings put global animator_duration_scale 1")
-    check("dán khi hiệu ứng chậm", text().lower().strip(), "hôm nay mai gặp nhé")
+    for name, words in (("ngan", "mai gawpj nhes "), ("dai", "chieeuf nay minhf ddi hocj veef rooif ghes nhaf banj chowi nhes ")):
+        sh("settings put global animator_duration_scale 1")
+        open_field(); copy_all(k, words); want = "hôm nay " + CLIP[name]; k.clear(); k.tap("hoom nay "); time.sleep(.5)
+        sh("settings put global animator_duration_scale 5"); time.sleep(.5)
+        sh(f"input tap {int(50 * d)} {bar_y(k)}")
+        for i in range(12):
+            shot(f"hinh-den-{name}-{i:02}")
+        sh("settings put global animator_duration_scale 1"); time.sleep(1); shot(f"hinh-den-{name}-xong")
+        check(f"dán {name} khi hiệu ứng chậm", text().lower().strip(), want)
+
+
+CLIP = {"ngan": "mai gặp nhé", "dai": "chiều nay mình đi học về rồi ghé nhà bạn chơi nhé"}
+
+
+def thanh():
+    """Vuốt lên từ hàng số gọi thanh dán, kéo xuống thì ẩn, cả khi thanh đã đóng trước đó."""
+    k = Keys(1080, 2520, 420)
+    d = 420 / 160
+    y = bar_y(k); nx, ny = 540, int(k.pos["q"][1] - k.row)
+    up = lambda: sh(f"input swipe {nx} {ny} {nx} {ny - 190} 200")
+    down = lambda: sh(f"input swipe {nx} {ny} {nx + 5} {ny + 190} 200")
+    open_field(); copy_all(k, "mai gawpj nhes "); k.clear(); time.sleep(1); shot("thanh-hien")
+    down(); time.sleep(1.5); shot("thanh-an")
+    check("kéo xuống trên hàng số thì ẩn", settled("thanh-hien", "thanh-an", y), True)
+    check("kéo xuống không gõ ra số", text() in ("", "Gõ thử ở đây"), True)
+    up(); shot("thanh-dang-len"); time.sleep(1.5); shot("thanh-goi")
+    check("vuốt lên thì hiện lại", settled("thanh-an", "thanh-goi", y), True)
+    sh(f"input motionevent DOWN 700 {y - 20}; input motionevent MOVE 700 {y}; input motionevent MOVE 700 {y + 30}; input motionevent MOVE 700 {y + 60}"); time.sleep(.5); shot("thanh-keo-nua")
+    sh(f"input motionevent MOVE 700 {y}; input motionevent UP 700 {y}"); time.sleep(1.2); shot("thanh-tra-lai")
+    check("kéo nửa chừng rồi trả lại thì thanh còn", settled("thanh-an", "thanh-tra-lai", y), True)
+    sh(f"input tap {int(50 * d)} {y}"); time.sleep(1.5)
+    check("dán từ thanh vừa gọi", text().lower().strip(), "mai gặp nhé")
+    k.clear(); sh(f"input swipe 700 {y - 30} 700 {y + 110} 220"); time.sleep(1.5); shot("thanh-keo-an")
+    check("kéo ngay trên thanh thì ẩn", settled("thanh-goi", "thanh-keo-an", y), True)
+    down(); time.sleep(1); shot("thanh-ky-hieu"); k.tap("q"); time.sleep(.5)
+    check("thanh đang ẩn thì kéo xuống vẫn mở ký hiệu", text().lower(), lambda t: len(t) == 1 and t != "q")
+    open_field(); k.clear(); sh(f"input tap {nx} {ny}"); time.sleep(.6)
+    check("chạm số vẫn ra số", text(), lambda t: len(t) == 1 and t.isdigit())
+    k.clear(); up(); time.sleep(1.5); shot("thanh-goi-sau")
+    check("mở lại ô nhập vẫn gọi được", settled("thanh-an", "thanh-goi-sau", y), True)
+
+
+def goi():
+    """Số điện thoại có nút gọi, email có nút soạn; chạm vào chữ thì dán."""
+    k = Keys(1080, 2520, 420)
+    d = 420 / 160
+    y = bar_y(k); nx, ny = 540, int(k.pos["q"][1] - k.row)
+    seen = lambda what: what in sh("logcat -d -s ActivityTaskManager:I")
+
+    def copy(s):
+        open_field(); k.clear(); sh(f"input text '{s}'"); time.sleep(.6)
+        sh("input keycombination 113 29"); time.sleep(.3); sh("input keycombination 113 31"); time.sleep(.9)
+        sh("input keyevent 123"); k.clear(); time.sleep(.8)
+
+    copy("0901234567"); shot("goi-so")
+    sh(f"input tap {int(100 * d)} {y}"); time.sleep(1.2)
+    check("chạm vào số thì dán", text(), "0901234567")
+    sh(f"input tap {int(24 * d)} {y}"); time.sleep(3); shot("goi-hoi-quyen")
+    check("lần đầu thì hỏi quyền", "GrantPermissionsActivity" in sh("dumpsys activity activities"), True)
+    sh("input keyevent 4"); time.sleep(1); sh(f"pm grant {PKG} android.permission.CALL_PHONE")
+    open_field(); k.clear(); sh(f"input swipe {nx} {ny} {nx} {ny - 190} 200"); time.sleep(1.5); shot("goi-lai")
+    sh("logcat -c"); sh(f"input swipe {int(24 * d)} {y - 20} {int(24 * d)} {y + 60} 20"); time.sleep(1.5); shot("goi-luot")
+    check("lướt nhanh trên nút gọi thì không gọi", seen("act=android.intent.action.CALL "), False)
+    sh(f"input swipe {nx} {ny} {nx} {ny - 190} 200"); time.sleep(1.5)
+    sh(f"input tap {int(24 * d)} {y}"); time.sleep(4); shot("goi-dang-goi")
+    check("có quyền thì gọi luôn", seen("act=android.intent.action.CALL "), True)
+    sh("input keyevent 6"); time.sleep(1); sh("input keyevent 3")
+    copy("an123@gmail.com"); shot("goi-thu")
+    sh(f"input tap {int(100 * d)} {y}"); time.sleep(1.2)
+    check("chạm vào email thì dán", text(), "an123@gmail.com")
+    sh(f"input tap {int(24 * d)} {y}"); time.sleep(4); shot("goi-soan")
+    check("nút thư mở trang soạn", seen("act=android.intent.action.SENDTO "), True)
 
 
 def moi():
@@ -968,6 +1205,11 @@ def main():
     ime = f"{PKG}/vn.labansung.Board"
     for _ in range(20):
         sh(f"ime enable {ime}"); sh(f"ime set {ime}"); time.sleep(2)
+        # Máy ảo mới bật có lúc tự đổi về bàn phím sẵn có, nên đặt lại tới khi giữ được.
+        for _ in range(6):
+            time.sleep(2)
+            if ime in sh("settings get secure default_input_method"): break
+            sh(f"ime enable {ime}"); sh(f"ime set {ime}")
         if PKG in sh("settings get secure default_input_method"):
             break
     else:
@@ -985,6 +1227,12 @@ def main():
             return xoa(sys.argv[2][4:])
         if sys.argv[2:] == ["vuot"]:
             return vuot()
+        if sys.argv[2:3] and sys.argv[2].startswith("kinh-"):
+            return kinh(sys.argv[2].split("-")[1])
+        if sys.argv[2:] == ["thanh"]:
+            return thanh()
+        if sys.argv[2:] == ["goi"]:
+            return goi()
         if sys.argv[2:] == ["huong-dan-tat"]:
             return huong_dan(True)
         if sys.argv[2:] == ["huong-dan"]:
@@ -993,6 +1241,18 @@ def main():
             return hinh_vuot()
         if sys.argv[2:] == ["hinh-den"]:
             return hinh_den()
+        if sys.argv[2:3] == ["hieu-ung-1"]:
+            return hieu_ung((9, 10, 11, 12, 13))
+        if sys.argv[2:3] == ["hieu-ung-2"]:
+            return hieu_ung((14, 15, 16, 17, 18))
+        if sys.argv[2:3] == ["berry2"]:
+            return berry2()
+        if sys.argv[2:3] == ["berry2-co-dien"]:
+            prefs(skin=1); open_field(); shot("bc-gap"); prefs(skin=1, berryStyle=1); open_field(); shot("bc-kim-loai"); return
+        if sys.argv[2:3] == ["toan"]:
+            return toan()
+        if sys.argv[2:3] == ["muot"]:
+            return muot()
         if sys.argv[2:] == ["den"]:
             return den()
         if sys.argv[2:] == ["moi"]:

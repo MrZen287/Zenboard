@@ -133,10 +133,33 @@ class Habits {
  /** Cách sửa đã học cho [word]. [sure]: chỉ khi đã lặp lại và gần như luôn sửa thành một chữ. */
  fun fix(word:String,sure:Boolean):String?{
   val row=fixes[word.lowercase()]?:return null
-  val best=row.maxByOrNull{it.value}?:return null
+  // Tần suất dùng chỉ phân hạng các gợi ý ngang phiếu. Không hạ ngưỡng tự sửa.
+  val best=row.maxWithOrNull(compareBy<Map.Entry<String,Int>>{it.value}.thenBy{count(it.key)})?:return null
   return best.key.takeIf{!sure || best.value>=SURE && best.value>=.7*row.values.sum()}
  }
  fun unfix(word:String){fixes.remove(word.lowercase())}
+ fun vocabulary():List<String>{
+  val all=linkedSetOf<String>()
+  all.addAll(nodes[""]?.next?.keys.orEmpty())
+  all.addAll(kept)
+  all.addAll(fixes.keys)
+  for(row in fixes.values)for(target in row.keys)all.addAll(target.split(' '))
+  return all.toList()
+ }
+ fun forgetEverywhere(word:String){
+  val w=word.lowercase()
+  if(!valid.matches(w))return
+  for(key in nodes.keys.toList()){
+   val node=nodes[key]?:continue
+   if(w in key.split(' ')){
+    size-=node.next.size
+    nodes.remove(key)
+   }else if(w in node.next)drop(key,node,w)
+  }
+  lately.removeAll{it==w};fresh.remove(w);kept.remove(w);fixes.remove(w)
+  // Nếu chỉ xóa một đích có thể vô tình biến lựa chọn yếu thành tự sửa.
+  fixes.entries.removeAll{entry->entry.value.keys.any{w in it.split(' ')}}
+ }
  fun learned()=fixes.entries.reversed().mapNotNull{(a,_)->fix(a,true)?.let{a to it}}
  /**
   * Đoán cụm từ chữ cái đầu ("ntn" ra "như thế nào"), chỉ lấy cụm người dùng đã gõ liền nhau ít nhất ba lần.

@@ -347,6 +347,7 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
  private val layer=if(haptics!=null)PressLayer(this) else null
  private var kind=-1
  private var dark=false
+ private var metal=false
  private var press=0
  private var motion=true
  /** Phím mang tên [tag], để hướng dẫn chỉ đúng chỗ. */
@@ -361,7 +362,8 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
   press=p.getInt("press",0);motion=p.getBoolean("motion",true)
   layer?.clear();layer?.dark=skin.dark
   // Kéo thanh trượt chỉ thay mặt phím, không dựng lại từng phím.
-  if(keys.isEmpty() || kind!=skin.kind || dark!=skin.dark)build(skin)
+  if(keys.isEmpty() || kind!=skin.kind || dark!=skin.dark || metal!=skin.metal)build(skin)
+  metal=skin.metal
   kind=skin.kind;dark=skin.dark
   if(skin.paper!=null)background=skin.paper else setBackgroundColor(skin.ground)
   for(k in keys){
@@ -375,20 +377,25 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
   val d=resources.displayMetrics.density
   setPadding((5*d).toInt(),(7*d).toInt(),(5*d).toInt(),(8*d).toInt())
   val bare=rows==FULL && InputPolicy.noDigits(context.prefs().getBoolean("hideDigits",false),context.prefs().getInt("input",0)==1)
+  val crown=if(skin.metal)rowHeight*d*Skin.CROWN/53f else 0f
   for(row in rows){
    val l=LinearLayout(context)
+   if(crown>0f)l.background=Skin.Fret(crown*Skin.FRET)
+   val stretch=skin.metal && row.startsWith("|a s")
    val side=if(skin.kind!=Skin.BERRY && row.startsWith("|")).5f else 0f
 
    if(side>0)l.addView(Space(context),LayoutParams(0,1,side))
    for(k in row.trim('|').split(" ")){
-    val f=KeyFace(context,if(k=="_" && skin.kind==Skin.BERRY)"spaceMark" else if(k in SPECIAL && k!="!#1")k else "",skin.dark).apply{
-     berry=skin.kind==Skin.BERRY;tag=k;text=if(k=="_")"" else if(berry && k=="!#1")"?123" else k
-     gravity=Gravity.CENTER;includeFontPadding=false;setTextColor(skin.ink)
+    val f=KeyFace(context,if(k=="_" && skin.kind==Skin.BERRY && !skin.metal)"spaceMark" else if(k in SPECIAL && k!="!#1")k else "",skin.dark).apply{
+     berry=skin.kind==Skin.BERRY && !skin.metal;tag=k;text=if(k=="_")"" else if(berry && k=="!#1")"?123" else if(k=="!#1")"!#" else if(skin.metal)k.uppercase() else k
+     voice=k=="!#1" && !berry
+     this.crown=crown;if(stretch && k=="a")lean=.17f;if(stretch && k=="l")lean=-.17f
+     gravity=Gravity.CENTER;includeFontPadding=false;setTextColor(if(skin.metal && k=="⇧")0xff2581fc.toInt() else skin.ink)
       setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,(if(k=="!#1")14f else 19f)*(rowHeight/49f).coerceIn(.78f,1f))
       if(berry)typeface=android.graphics.Typeface.create("sans-serif-medium",0)
       if(!berry && bare && legend.isEmpty() && k.length==1 && k[0] in 'a'..'z'){legend=InputPolicy.digit(k[0]);aside=true}
       if(legend.isNotEmpty() && rowHeight<44){compactLegend=true;setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,12f)}
-      setPadding(0,if(legend.isEmpty())0 else context.dp(if(compactLegend)7 else 9),0,0)
+      setPadding(0,(crown*.62f).toInt()+if(legend.isEmpty())0 else context.dp(if(skin.metal)4 else if(compactLegend)7 else 9),0,0)
      if(haptics!=null)setOnTouchListener{v,e->
       when(e.actionMasked){
        MotionEvent.ACTION_DOWN->{
@@ -400,7 +407,7 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
       true
      }
     }
-    keys.add(f);l.addView(f,LayoutParams(0,-1,if(k=="_")5f else if(k in SPECIAL && skin.kind==Skin.BERRY)1.5f else if(k in SPECIAL)1.45f else 1f))
+    keys.add(f);l.addView(f,LayoutParams(0,-1,if(k=="_")5f else if(stretch && k in "al")1.5f else if(k in SPECIAL && skin.kind==Skin.BERRY)1.5f else if(k in SPECIAL)1.45f else 1f))
    }
    if(side>0)l.addView(Space(context),LayoutParams(0,1,side))
    addView(l,LayoutParams(-1,context.dp(rowHeight)))

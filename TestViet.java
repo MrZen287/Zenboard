@@ -163,6 +163,10 @@ class TestViet {
    var a=ask(raw,lex.show(raw,new Options(),"",true),model,false,before);
    return s.repaired(new Ask(a.getRaw(),a.getShown(),a.getPrevious(),a.getBefore(),a.getContext(),a.getOptions(),false,false,true,false,false,"",true,true,false,false,false,model,t,sp));}}
   var q=new Q();
+  for(String pair:"trogn=trong nhuwgn=nhưng nhuwxgn=những xni=xin khoogn=không password=null office=null iphone=null zalo=null".split(" ")){
+   var p=pair.split("=");var got=q.at(p[0],taps(p[0],-1,'a',0));
+   checkPolicy(String.valueOf(got).equals(p[1]),"center taps "+pair+" got "+got);
+  }
   // Chữ v chạm sát b: "vạn" sau "cảm ơn các" là "bạn". Chạm giữa phím v thì giữ nguyên.
   checkPolicy("bạn".equals(q.at("vanj",taps("vanj",0,'b',.48f),"ơn","các")),"touch near b "+q.at("vanj",taps("vanj",0,'b',.48f),"ơn","các"));
   checkPolicy(q.at("vanj",taps("vanj",0,'b',0),"ơn","các")==null,"touch at the middle of v");
@@ -181,6 +185,36 @@ class TestViet {
   checkPolicy("được".equals(g.next(List.of("tôi"),"duo",8,"duo").get('c')),"plain typing still finds được "+g.next(List.of("tôi"),"duo",8,"duo"));
   var v=sp.getPlain().forRaw("khon");
   checkPolicy(v!=null && v.invoke('g')>v.invoke('h'),"VNI key guess");
+  aimsMore(lex,model,s,sp);
+ }
+ /** Gõ [meant] nhưng phím thứ i bị chạm lệch về phía phím [toward].charAt(i) một đoạn [way] (dấu cách là chạm đúng tâm). */
+ static Touches slips(String meant,String toward,float way){
+  var t=Touches.Companion.getNONE();var raw=new StringBuilder();
+  for(int i=0;i<meant.length();i++){
+   float[] p=spot(meant.charAt(i));char to=toward.charAt(i);
+   if(to!=' '){float[] q=spot(to);p=new float[]{p[0]+(q[0]-p[0])*way,p[1]+(q[1]-p[1])*way};}
+   raw.append(way>.5f && to!=' '?to:meant.charAt(i));
+   var fit=new float[26];for(char c='a';c<='z';c++){float[] q=spot(c);fit[c-'a']=Touches.Companion.fit(p[0]-q[0],p[1]-q[1],Touches.SPREAD);}
+   t=t.follow(raw.toString(),fit);
+  }
+  return t;
+ }
+ /** Đọc chỗ chạm khi bấm cách (đo bằng cách gõ lại văn bản để riêng với tay lệch 1,3 và 1,75 mm). */
+ static void aimsMore(Lexicon lex,WordModel model,Suggest s,Speller sp){
+  class R{String read(String raw,Touches t,String... before){
+   var a=ask(raw,lex.show(raw,new Options(),"",true),model,false,before);
+   return s.repaired(new Ask(a.getRaw(),a.getShown(),a.getPrevious(),a.getBefore(),a.getContext(),a.getOptions(),false,false,true,false,false,"",true,true,false,false,false,model,t,sp));}}
+  var r=new R();
+  // Hai phím liền nhau cùng lệch sang phím bên cạnh: "tganhs" sau "mấy" là "tháng".
+  String got=r.read("tganhs",slips("thangs"," g  h ",.55f),"mấy");
+  checkPolicy("tháng".equals(got),"two slips in a long word "+got);
+  got=r.read("ddabh",slips("ddang","   bh",.55f),"tôi");
+  checkPolicy("đang".equals(got),"two slips ddabh "+got);
+  // Chữ lóng ngắn gõ đúng tâm phím thì giữ nguyên.
+  for(String w:new String[]{"haiz","dm","bs","sp","ew"}){got=r.read(w,slips(w,"     ".substring(0,w.length()),0f),"ok");checkPolicy(got==null,"short odd word stays "+w+" "+got);}
+  // Chữ có thật, mọi lần chạm gần giữa phím: không đổi dù chữ khác hợp ngữ cảnh hơn.
+  got=r.read("vanj",slips("vanj","b   ",.2f),"ơn","các");
+  checkPolicy(got==null,"near the middle of v keeps vạn "+got);
  }
  static String tell(Tips t){return t.getTips()+" "+t.getLonger()+" "+t.getCorrection()+" "+t.getWords();}
  static List<String> benchWords(String s){
@@ -541,8 +575,8 @@ class TestViet {
   checkPolicy(away>=50,"dust starts at once "+away);
   checkPolicy(MeltCurve.INSTANCE.delay(0f,0f,MeltCurve.SWEEP)==0f && MeltCurve.INSTANCE.sweep(60f)<.11f && MeltCurve.INSTANCE.sweep(400f)==MeltCurve.SWEEP,"first grain waits");
   var plan=CoachPlan.INSTANCE;
-  checkPolicy(plan.steps(true,true,false).size()==9 && plan.steps(false,false,false).stream().noneMatch(z->z.getAct()==Act.ERASE || z.getAct()==Act.RESTORE || z.getAct()==Act.HINT || z.getAct()==Act.SYMBOLS),"coach only teaches enabled gestures");
-  checkPolicy(plan.steps(true,true,true).stream().anyMatch(z->z.getNote().contains("dấu chấm")),"coach emoji without digits");
+  checkPolicy(plan.steps(true,true,false,true).size()==12 && plan.steps(false,false,false,false).stream().noneMatch(z->z.getAct()==Act.ERASE || z.getAct()==Act.RESTORE || z.getAct()==Act.HINT || z.getAct()==Act.SYMBOLS),"coach only teaches enabled gestures");
+  checkPolicy(plan.steps(true,true,true,true).stream().anyMatch(z->z.getNote().contains("dấu chấm")),"coach emoji without digits");
   boolean run=true;
   for(int i=0;i<100;i++)run&=RevealCurve.INSTANCE.shown(.6f-i*.005f,.045f,.6f)<=RevealCurve.INSTANCE.shown(.6f-(i+1)*.005f,.045f,.6f);
   checkPolicy(run && RevealCurve.INSTANCE.shown(.6f,.045f,.6f)==0f && RevealCurve.INSTANCE.shown(.045f,.045f,.6f)==1f && RevealCurve.INSTANCE.soft(0)<.1f && RevealCurve.INSTANCE.soft(RevealCurve.STEPS-1)>.9f,"caret reveals the word in order");
@@ -551,6 +585,23 @@ class TestViet {
   checkPolicy(ease,"caret run fits before the late paste");
   checkPolicy(RevealCurve.INSTANCE.clear("quá ","") && RevealCurve.INSTANCE.clear("quá ","\nmai") && !RevealCurve.INSTANCE.clear("quá ","mai") && !RevealCurve.INSTANCE.clear("a\nb",""),"no layer over other text");
   checkPolicy(RevealCurve.INSTANCE.leave(0f)==1f && RevealCurve.INSTANCE.leave(.02f)==1f && RevealCurve.INSTANCE.leave(.1f)==0f,"drawn word leaves after the real one shows");
+  var one=PasteSpot.INSTANCE.middle(100,50,40,List.of(200f),20,1000,900,true);
+  var far=PasteSpot.INSTANCE.middle(900,50,40,List.of(1080f),20,1000,900,true);
+  var many=PasteSpot.INSTANCE.middle(100,50,40,List.of(50f,300f,100f),20,1000,900,true);
+  var flat=PasteSpot.INSTANCE.middle(900,50,40,List.of(1080f),20,1000,900,false);
+  var low=PasteSpot.INSTANCE.middle(20,50,40,List.of(9800f),20,1000,90,true);
+  checkPolicy(one.getFirst()==200f && one.getSecond()==70f,"paste centre on one line");
+  checkPolicy(far.getFirst()==510f && far.getSecond()==90f,"paste centre when wrapped "+far);
+  checkPolicy(many.getFirst()==170f && many.getSecond()==110f,"paste centre of three lines "+many);
+  checkPolicy(flat.getFirst()==510f && flat.getSecond()==70f,"paste centre in a single line field");
+  checkPolicy(low.getSecond()==70f,"paste centre stays inside the field");
+  for(String x:"0901234567|090 123 4567|+84 901 234 567|028.3822.1234|1900 1234|19001234|1800 585885|1900.6868|+1 415 555 0100".split("\\|"))
+   checkPolicy(ClipRules.INSTANCE.clip(x,1L,true,true).getKind()==Clip.Kind.PHONE,"phone "+x);
+  for(String x:"an@zen.vn|an123.le@gmail.com|mailto:a.b+c@mail.co.uk".split("\\|"))
+   checkPolicy(ClipRules.INSTANCE.clip(x,1L,true,true).getKind()==Clip.Kind.EMAIL,"email "+x);
+  for(String x:"123 456|https://zen.vn/a@b|an@zen|gọi 0901234567 nhé|12.500.000|2026-12-30|18000000|19000000|1900-1950|1800-1900".split("\\|")){
+   var z=ClipRules.INSTANCE.clip(x,1L,true,true);checkPolicy(z==null || !z.getActs(),"no button "+x);
+  }
   boolean genie=true;
   for(int i=0;i<=100;i++)for(int j=0;j<=10;j++){
    float now=GenieCurve.INSTANCE.row(i/100f,j/10f);
@@ -568,6 +619,28 @@ class TestViet {
   for(String x:"ddwuoocj=được nghieenng=nghiêng ddwuocj=được khoogn=không vieettj=việt bkr=bỏ hojcc=học trogn=trong nhuwgn=nhưng nhuwxgn=những khoong=null zalo=null iphone=null kkk=null sdt=null hihi=null house=null tphcm=null".split(" ")){
    var a=x.split("=");n++;var got=full.repair(a[0],full.show(a[0],new Options()),new Options(),model,"","",false);
    if(!String.valueOf(got).equals(a[1])){fail++;System.out.println("repair "+x+" "+got);}
+  }
+  for(String pair:"trogn=trong nhuwgn=nhưng nhuwxgn=những xni=xin khoogn=không password=null office=null iphone=null zalo=null".split(" ")){
+   var p=pair.split("=");
+   var got=full.repair(p[0],full.show(p[0],new Options()),new Options(),model,"","",false,true);
+   checkPolicy(String.valueOf(got).equals(p[1]),"touch swap "+pair+" got "+got);
+  }
+  {
+   var h=new Habits();
+   h.learn(List.of("tôi","đang"),"học","chat");h.learn(List.of("học"),"bài","chat");h.keep("học");
+   h.correct("hocj","học");h.correct("hocj","học");h.correct("bai","bài");
+   checkPolicy(h.vocabulary().contains("học"),"word list");
+   h.forgetEverywhere("HỌC");
+   var restoredWords=new Habits();restoredWords.restore(h.encode());
+   checkPolicy(!restoredWords.vocabulary().contains("học") && !restoredWords.kept("học") && restoredWords.fix("hocj",false)==null && restoredWords.node("học")==null && restoredWords.node("@chat học")==null && restoredWords.count("bài")>0,"forget all contexts");
+   checkPolicy(Viet.INSTANCE.escaped("ass","as",new Options()),"tone undo");
+   checkPolicy(Viet.INSTANCE.escaped("aaa","aa",new Options()),"vowel undo");
+   checkPolicy(!Viet.INSTANCE.escaped("khoong","không",new Options()),"normal vowel");
+   checkPolicy(!Viet.INSTANCE.escaped("book","book",new Options()),"english");
+   checkPolicy(InputPolicy.INSTANCE.update(0f,24,.4f)<=.0081f,"limit edge outlier");
+   var ranked=new Habits();ranked.correct("xn","xịn");ranked.correct("xn","xin");ranked.learn("","xin");
+   checkPolicy("xin".equals(ranked.fix("xn",false)) && ranked.fix("xn",true)==null,"history breaks tie only for suggestions");
+   checkPolicy(Trail.Companion.alike("nhuwgn","nhưng"),"manual swap + telex");
   }
   n++;if(full.repair("Trogn",full.show("Trogn",new Options()),new Options(),model,"anh","",false)!=null){fail++;System.out.println("proper name changed");}
   for(var e:Fixes.INSTANCE.phraseEntries())for(String w:e.getSecond().split(" ")){n++;if(!full.known(w)){fail++;System.out.println("phrase "+e);}}
@@ -708,6 +781,9 @@ class TestViet {
    +"250*4|-;5=|-;=|-;|-;5/0=|-;5/(3-3)=|-;250k+50=|-;1,500*2=|-;0987654321+1=|-;abc=|-;a=|-;f(x)=|-;x=|-;2+=|-;(2+3=|-;2+3)=|-;5k*3k=|-;2+3=5+4=|-;y-5+3=|-;a - 5+3=|-;25/12|-;12:30|-;"
    +"0912 345 678=|-;1..2+3=|-;1.50.0+1=|-;((((((((((=|-;250km*2=|-;3 x 4x=|-;==|-;a*b=|-;100-10%=|-;50%=|-").split(";")){
    String[] t=x.split("\\|",-1);n++;String got=Calc.INSTANCE.find(t[0],false);if(!(got==null?"-":got).equals(t[1])){fail++;System.out.println("calc "+t[0]+" "+got);}}
+  // Hiện kết quả ngay khi gõ xong số cuối, chưa cần dấu bằng.
+  for(String x:"25*4|100;25 x 4|100;250k x 3|750k;12+30|42;Tổng 5*6|30;100 - 30|70;100 / 4|25;15% của 200|30;(2+3)*4|20;2026-12-30|-;30/12/2026|-;1/2|-;090-123-4567|-;8-17|-;12:30|-;24/7|-;25*|-;25|-;+84901234567|-;25*4=|-;8 - 10|-;tầng 2 - 3|-;7:30 - 9|-;10/12 - 15|-;lúc 7 : 3|-;10 / 12|-;30 / 12 / 2026|-;500 - 120 - 80|300;abc*4|-;5/0|-;xin 3|-".split(";")){
+   String[] t=x.split("\\|",-1);var got=Calc.INSTANCE.early(t[0],false);checkPolicy((got==null?"-":got.getSecond()).equals(t[1]),"early "+t[0]+" "+got);}
   addresses();quicks();
   {
    // Chuỗi ngẫu nhiên: không văng, không chậm.

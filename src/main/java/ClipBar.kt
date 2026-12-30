@@ -8,8 +8,10 @@ import kotlin.math.*
 /** Một nội dung trên thanh dán. [label] là chữ hiện trên viên thuốc, [text] là thứ được dán. */
 class Clip(val text:String,val label:String,val kind:Kind,val time:Long){
  /** WORD là từ gợi ý khi đang gõ, ICON là emoji hợp với từ vừa gõ, TONE là nút thêm dấu cả câu, ADDRESS là địa chỉ đã học; không phải nội dung đã sao chép. */
- enum class Kind{TEXT,CODE,LINK,PHONE,WORD,ICON,TONE,ADDRESS}
+ enum class Kind{TEXT,CODE,LINK,PHONE,EMAIL,WORD,ICON,TONE,ADDRESS}
  val hint get()=kind>=Kind.WORD
+ /** Có nút bên trái chữ: gọi số này hoặc soạn thư tới địa chỉ này. */
+ val acts get()=kind==Kind.PHONE || kind==Kind.EMAIL
 }
 
 /**
@@ -19,7 +21,7 @@ class Clip(val text:String,val label:String,val kind:Kind,val time:Long){
  * Cửa sổ bàn phím giữ nguyên chiều cao nên không phải dựng lại từng khung hình; [resize] báo khi ứng dụng cần
  * chừa hoặc trả lại chỗ cho thanh.
  */
-class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(Clip)->Unit,private val close:()->Unit,
+class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(Clip)->Unit,private val close:()->Unit,private val tuck:()->Unit,private val act:(Clip)->Unit,
  private val left:()->Float,private val resize:()->Unit):View(ctx){
  private val u=resources.displayMetrics.density
  private val tall=46*u
@@ -27,6 +29,11 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
  private val pillTop=6*u
  private val pillH=34*u
  private val gap=6*u
+ /** Đang bày các đoạn đã sao chép, không phải từ gợi ý. */
+ val clipping get()=open && !words
+ /** Ngón tay đang kéo cả thanh xuống. */
+ private var tug=false
+ init{lively(this)}
  /** Đang hiện từ gợi ý: không có nút đóng, không tự ẩn. */
  private var words=false
  private val tail get()=if(words)8*u else 48*u
@@ -68,7 +75,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
  private val inkColor get()=if(dark)0xfffafaff.toInt() else 0xff151519.toInt()
  private var barColor=0
  private val accent get()=if(dark)0xff7daaff.toInt() else 0xff2f6bff.toInt()
- private fun hue(k:Clip.Kind)=when(k){Clip.Kind.CODE->0xffe5712c.toInt();Clip.Kind.LINK->0xff0c8fd6.toInt();Clip.Kind.PHONE->0xff17a05a.toInt();else->inkColor}
+ private fun hue(k:Clip.Kind)=when(k){Clip.Kind.CODE->0xffe5712c.toInt();Clip.Kind.LINK->0xff0c8fd6.toInt();Clip.Kind.PHONE->0xff17a05a.toInt();Clip.Kind.EMAIL->0xff2f6bff.toInt();else->inkColor}
  private fun paintOf(c:Clip)=if(c.kind==Clip.Kind.CODE)bold else ink
  private fun animated()=motion && isAttachedToWindow && android.animation.ValueAnimator.areAnimatorsEnabled()
  private val viewW get()=width-sideL-sideR-tail
@@ -94,7 +101,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   val fresh=pills.firstOrNull{!it.gone}?.clip?.text!=clips.firstOrNull()?.text
   val old=pills.filter{!it.gone}
   val live=clips.map{c->
-   old.firstOrNull{it.clip.text==c.text}?.also{it.clip=c}?:Pill(c,ceil(paintOf(c).measureText(c.label))+23*u+(if(c.kind==Clip.Kind.TEXT || c.hint)0f else 21*u)).also{
+   old.firstOrNull{it.clip.text==c.text}?.also{it.clip=c}?:Pill(c,ceil(paintOf(c).measureText(c.label))+23*u+(if(c.kind==Clip.Kind.TEXT || c.hint)0f else if(c.acts)25*u else 21*u)).also{
     it.x.jump(sideL+7*u);it.w.jump(pillH)
     // Từ gợi ý đổi theo từng phím nên hiện ngay đúng chỗ, chỉ rõ dần.
     if(typing){it.size.jump(1f);it.w.jump(-1f)}
@@ -121,7 +128,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
  /** Mất ngay, dùng khi đổi ô nhập hoặc bàn phím đóng. */
  fun drop(){if(open || sliding || dust!=null){open=false;settle()}}
  private fun settle(){
-  open=false;sliding=false;dust=null;rise.jump(0f);pills.clear();scroll=0f;speed=0f;last=0L
+  open=false;sliding=false;tug=false;dust=null;rise.jump(0f);pills.clear();scroll=0f;speed=0f;last=0L
   invalidate();resize()
  }
  private fun rest(){for(p in pills){p.x.jump(p.tx);p.w.jump(p.tw);p.show.jump(1f);p.size.jump(1f)}}
@@ -141,8 +148,8 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
    val big=min(h.natural,room-small*(front.size-1))
    for(i in want.indices)want[i]=if(front[i]===h)big else min(want[i],max(small,(room-big)/(front.size-1)))
   }else if(want.sum()>room){
-   // Hạ dần mức trần cho tới khi vừa chỗ: viên dài nhường trước, mã xác thực luôn đủ số.
-   fun cap(i:Int,m:Float)=if(front[i].clip.kind==Clip.Kind.CODE)want[i] else min(want[i],m)
+   // Hạ dần mức trần cho tới khi vừa chỗ: viên dài nhường trước, mã xác thực và số điện thoại luôn đủ số.
+   fun cap(i:Int,m:Float)=if(front[i].clip.kind==Clip.Kind.CODE || front[i].clip.kind==Clip.Kind.PHONE)want[i] else min(want[i],m)
    var lo=0f;var hi=want.max()
    repeat(20){val m=(lo+hi)/2;var s=0f;for(i in want.indices)s+=cap(i,m);if(s>room)hi=m else lo=m}
    lo=max(lo,82*u)
@@ -185,7 +192,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
  private fun step(dt:Float):Boolean{
   var busy=false
   fun go(s:Spring,to:Float,speed:Float){if(s.x!=to || s.v!=0f){s.step(to,speed,dt);if(s.x!=to || s.v!=0f)busy=true}}
-  go(rise,if(open || dust!=null && !sliding)1f else 0f,if(open)19f else 17f)
+  if(!tug)go(rise,if(open || dust!=null && !sliding)1f else 0f,if(open)19f else 17f)
   go(cross,if(pressX)1f else 0f,22f)
   val each=pills.iterator()
   while(each.hasNext()){
@@ -220,6 +227,10 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
  }
  private fun strip(c:Canvas,base:Float){
   val r=sideL+viewW
+  // Chỉ cần lớp vẽ phụ để làm mờ mép khi có viên chạm tới mép. Bình thường thì vẽ thẳng cho nhẹ.
+  if(scroll<=u && pills.all{it.x.x-scroll+max(20*u,it.w.x)<=r-16*u}){
+   c.save();c.clipRect(sideL,base,r,base+tall);for(p in pills)pill(c,p,base);c.restore();return
+  }
   val save=c.saveLayer(sideL,base,r,base+tall,null)
   for(p in pills)pill(c,p,base)
   // Mờ dần ở mép còn nội dung.
@@ -248,7 +259,12 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   val cut=w<p.natural-2*u
   var tx=11*u
   c.clipRect(0f,0f,w-4*u,pillH)
-  if(p.clip.kind!=Clip.Kind.TEXT && !p.clip.hint && (!cut || p.clip.kind==Clip.Kind.CODE)){
+  if(p.clip.acts){
+   val down=if(p===target && acting)1f else 0f
+   fill.color=hue(p.clip.kind);fill.alpha=(255*a*(1f-.25f*down)).toInt()
+   c.drawCircle(17*u,pillH/2,(13f-down)*u,fill)
+   icon(c,p.clip.kind,9.5f*u,pillH/2-7.5f*u,a,-1);tx=36*u
+  }else if(p.clip.kind!=Clip.Kind.TEXT && !p.clip.hint && (!cut || p.clip.kind==Clip.Kind.CODE)){
    icon(c,p.clip.kind,tx,pillH/2-7.5f*u,a);tx+=21*u
   }
   val t=paintOf(p.clip)
@@ -261,9 +277,9 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   t.shader=null
   c.restore()
  }
- private fun icon(c:Canvas,k:Clip.Kind,x:Float,y:Float,a:Float){
+ private fun icon(c:Canvas,k:Clip.Kind,x:Float,y:Float,a:Float,color:Int=hue(k)){
   c.save();c.translate(x,y);c.scale(15*u/24,15*u/24)
-  line.strokeWidth=2.1f;line.color=hue(k);line.alpha=(255*a).toInt()
+  line.strokeWidth=2.1f;line.color=color;line.alpha=(255*a).toInt()
   shape.reset()
   when(k){
    Clip.Kind.CODE->{c.drawCircle(8f,15f,4f,line);shape.moveTo(11f,12f);shape.lineTo(19f,4f);shape.moveTo(16f,7f);shape.lineTo(19f,10f)}
@@ -273,6 +289,10 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
     shape.moveTo(14f,8f);shape.lineTo(18f,8f);shape.cubicTo(23.2f,8f,23.2f,16f,18f,16f);shape.lineTo(14f,16f)
     shape.moveTo(8f,12f);shape.lineTo(16f,12f)
     c.drawPath(shape,line);c.restore();shape.reset()
+   }
+   Clip.Kind.EMAIL->{
+    c.drawRoundRect(3f,5f,21f,19f,2.5f,2.5f,line)
+    shape.moveTo(4f,7f);shape.lineTo(12f,13f);shape.lineTo(20f,7f)
    }
    else->{
     shape.moveTo(6f,3f);shape.lineTo(9f,3f);shape.lineTo(11f,8f);shape.lineTo(8.5f,9.5f);shape.cubicTo(9.7f,12.3f,11.7f,14.3f,14.5f,15.5f)
@@ -325,6 +345,8 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
  // ----- Chạm -----
  private var target:Pill?=null
  private var pressX=false
+ /** Đang chạm vào nút gọi hoặc soạn thư ở đầu viên. */
+ private var acting=false
  private var panning=false
  private var mode=0
  private var x0=0f
@@ -334,6 +356,8 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
  private val longPress=Runnable{
   target?.let{held=it;it.press=false;mode=3;arrange();wake()}
  }
+ /** [x] nằm trên nút tròn ở đầu viên. */
+ private fun onIcon(p:Pill,x:Float)=p.clip.acts && x-(p.x.x-scroll) in 0f..32*u
  @android.annotation.SuppressLint("ClickableViewAccessibility")
  override fun onTouchEvent(e:MotionEvent):Boolean{
   when(e.actionMasked){
@@ -343,6 +367,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
     if(!words && e.x>width-sideR-tail){pressX=true;wake();return true}
     from=scroll;panning=true
     target=pills.firstOrNull{!it.gone && e.x>=it.x.x-scroll-gap/2 && e.x<it.x.x-scroll+it.w.x+gap/2}?.also{it.press=true;it.drag=true}
+    acting=target?.let{onIcon(it,e.x)}==true
     if(!words)postDelayed(longPress,hold);wake()
    }
    MotionEvent.ACTION_MOVE->{
@@ -352,9 +377,11 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
     if(mode==0){
      if(abs(dx)>8*u && abs(dx)>abs(dy)){mode=1;target?.press=false;x0=e.x;removeCallbacks(longPress)}
      else if(dy< -9*u && target!=null && !words){mode=2;removeCallbacks(longPress)}
+     else if(dy>9*u && dy>abs(dx) && !words){mode=4;tug=true;y0+=9*u;target?.press=false;removeCallbacks(longPress)}
     }
     if(mode==1){val s=from-(e.x-x0);scroll=if(s<0)s*.35f else if(s>far)far+(s-far)*.35f else s;wake()}
     else if(mode==2){target?.y?.jump(min(0f,dy));wake()}
+    else if(mode==4){rise.jump((1f-(e.y-y0)/tall).coerceIn(0f,1f));wake()}
    }
    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
     val done=e.actionMasked==MotionEvent.ACTION_UP
@@ -362,6 +389,11 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
     if(pressX){pressX=false;wake();if(done && e.x>width-sideR-tail-8*u && e.y>sky-12*u){performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);vanish()}}
     val p=target
     target=null;panning=false
+    if(tug){
+     tug=false
+     val v=tracker?.run{computeCurrentVelocity(1000);yVelocity}?:0f
+     if(done && (rise.x<.65f || v>260*u)){rise.v=min(0f,-v/tall);tuck()}
+    }
     if(mode==1)tracker?.let{it.computeCurrentVelocity(1000);speed=-it.xVelocity}
     tracker?.recycle();tracker=null
     if(p!=null){
@@ -370,8 +402,12 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
      val lift=e.y-y0
      if(done && !words && mode==0 && lift< -9*u && -lift>abs(e.x-x0))mode=2
      if(done && mode==2 && min(p.y.x,lift)< -18*u){p.gone=true;arrange();remove(p.clip)}
+     // Lướt nhanh không phải là bấm: gọi điện là gọi ngay nên phải nhấc tay đúng trên nút.
+     else if(done && mode==0 && !words && max(abs(lift),abs(e.x-x0))>9*u){if(lift>abs(e.x-x0))tuck()}
+     else if(done && mode==0 && !p.gone && acting){if(held==null && onIcon(p,e.x))act(p.clip)}
      else if(done && mode==0 && !p.gone && paste(p.clip)){p.size.v=3.2f}
     }
+    acting=false
     if(held!=null){held=null;arrange()}
     wake()
    }

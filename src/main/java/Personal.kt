@@ -93,6 +93,20 @@ object Personal:Own {
  fun unfix(word:String)=alter{habits.unfix(word)}
  override fun fix(word:String,sure:Boolean)=if(!ready)null else quick.fix(word,sure)
  override fun expand(letters:String)=if(!ready)null else synchronized(habits){habits.expand(letters)}
+ fun vocabulary(done:(List<String>,Int)->Unit){
+  worker.execute{
+   val snapshot=synchronized(habits){habits.vocabulary() to habits.learned().size}
+   val sorted=snapshot.first.sorted()
+   android.os.Handler(android.os.Looper.getMainLooper()).post{if(ready)done(sorted,snapshot.second)}
+  }
+ }
+ fun forgetEverywhere(word:String,done:()->Unit){
+  worker.execute{
+   synchronized(habits){habits.forgetEverywhere(word);quick=habits.quick()}
+   save()
+   android.os.Handler(android.os.Looper.getMainLooper()).post{done()}
+  }
+ }
  fun learned()=if(!ready)emptyList() else synchronized(habits){habits.learned()}
  /** Đoán với dữ liệu đã học. [own] tắt thì chỉ dùng dữ liệu chung. */
  override fun <T> guess(model:WordModel,own:Boolean,kind:String,trust:(String)->Boolean,f:(Guess)->T):T=

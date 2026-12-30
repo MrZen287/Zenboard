@@ -130,6 +130,16 @@ object Viet {
  /** Phím Telex tương đương để dùng chung phần sửa lỗi. Null khi chữ này không quy đổi được. */
  fun telexKeys(raw:String,opt:Options):String?=if(!opt.vni)raw else vni(raw)?.takeIf{it.second.isEmpty()}?.first
  /** Vừa gõ trùng số để bỏ dấu, ví dụ a11 ra a1. */
+ // Chỉ bảo vệ thao tác lặp phím thực sự gỡ dấu. Giữ nguyên kết quả bộ gõ,
+ // kể cả khi từ tiếng Anh cần hai chữ giống nhau.
+ fun escaped(raw:String,shown:String,opt:Options):Boolean{
+  if(opt.vni || raw.length<3)return false
+  val k=raw.last().lowercaseChar()
+  if(k!=raw[raw.lastIndex-1].lowercaseChar() || k !in "sfrxjaeowd")return false
+  if(shown.lastOrNull()?.lowercaseChar()!=k)return false
+  val before=render(raw.dropLast(1),opt.copy(english=false))
+  return before!=Marks.plain(before) && shown==Marks.plain(shown)
+ }
  fun undone(raw:String,opt:Options)=opt.vni && raw.any{it.isDigit()} && vni(raw)?.second?.isNotEmpty()==true
  private val longO=Regex("([bcdghklmnpqrstvx]{0,2})(ooo)([sfrxj]?)(ng|c)([sfrxj]?)",RegexOption.IGNORE_CASE)
  private val long=Regex("([bcdghklmnpqrstvxBCDGHKLMNPQRSTVX]{0,2})(9?)([oO])([1-5]?)([oO])([1-5]?)(ng|c|NG|C|n|N|)([1-5]?)(9?)")

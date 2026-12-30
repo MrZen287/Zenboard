@@ -25,6 +25,11 @@ class Trail {
   fun alike(a:String,b:String):Boolean{
    val x=Marks.plain(a.lowercase());val y=Marks.plain(b.lowercase())
    if(x==y)return true
+   // So sánh cả chuỗi Telex thô khi người dùng xóa rồi gõ lại đúng dấu.
+   if(x.length>=3 && x.all{it in 'a'..'z'} && b!=y){
+    val keys=Viet.keys(b.lowercase(),Options(english=false))
+    if(keys!=null && kotlin.math.abs(x.length-keys.length)<=1 && distance(x,keys)<=1)return true
+   }
    if(x.length<3 || kotlin.math.abs(x.length-y.length)>2)return false
    return distance(x,y)<=if(minOf(x.length,y.length)<=4)1 else 2
   }

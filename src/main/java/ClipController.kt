@@ -18,13 +18,34 @@ class ClipController(private val ctx:Context,private val redraw:()->Unit){
  private val recent=mutableListOf<Clip>()
  private val removed=hashSetOf<String>()
  private var seen=0L
+ /** Người dùng vuốt gọi thanh lên: cho thấy cả đoạn cũ và đoạn đã đóng trước đó. */
+ var called=false
+  private set
+ /** Gọi thanh lên bằng tay. Trả về false khi không có gì để dán. */
+ fun summon():Boolean{
+  if(!active || privateField)return false
+  called=true;peek();extend(period)
+  if(shown.isEmpty()){called=false;expires=0L;handler.removeCallbacks(expire);return false}
+  return true
+ }
+ /** Đang gõ chữ mới thì trả thanh cho từ gợi ý. */
+ fun rest(){called=false;expires=0L;handler.removeCallbacks(expire)}
+ /** Đọc đoạn đang nằm trong bộ nhớ tạm của máy dù đã chép từ lâu. */
+ private fun peek(){
+  val clip=runCatching{manager.primaryClip}.getOrNull()?:return
+  if(clip.itemCount!=1 || clip.description.hasMimeType("image/*") || clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE",false)==true)return
+  val time=clip.description.timestamp
+  val text=clip.getItemAt(0).text?.takeIf{it.length<=16000}?.toString().orEmpty()
+  if(time<=p.getLong("privateUntil",0) || text.isBlank() || text in removed || recent.any{it.text==text})return
+  recent.add(0,ClipRules.clip(text,time,false)?:return)
+ }
  /** Nội dung đang hiện trên thanh dán, mới nhất đứng trước. */
  val shown:List<Clip> get(){
   if(!active || privateField || SystemClock.elapsedRealtime()>=expires)return emptyList()
   val cut=p.getLong("dismissed",0)
-  val saved=if(p.getBoolean("history",false) && p.getBoolean("recent",true))
+  val saved=if(p.getBoolean("history",false) && (called || p.getBoolean("recent",true)))
    ClipStore.get(ctx).items.filter{!it.photo && it.text !in removed}.mapNotNull{ClipRules.clip(it.text,it.time,false)} else emptyList()
-  return (recent+saved).filter{it.time>cut && (it.kind!=Clip.Kind.CODE || validCode(it))}
+  return (recent+saved).filter{(called || it.time>cut) && (it.kind!=Clip.Kind.CODE || validCode(it))}
    .sortedByDescending{it.time}.distinctBy{it.text}.take(12)
  }
  /** Phần thời gian còn lại trước khi thanh tự ẩn, từ 1 về 0. */
@@ -43,7 +64,7 @@ class ClipController(private val ctx:Context,private val redraw:()->Unit){
   val first=recent.filter{it.kind==Clip.Kind.CODE}.minOfOrNull{it.time}?:return
   handler.postDelayed(expireCodes,(first+period-System.currentTimeMillis()).coerceIn(1L,period))
  }
- private val expire=Runnable{redraw()}
+ private val expire=Runnable{called=false;redraw()}
  private fun extend(ms:Long){
   expires=SystemClock.elapsedRealtime()+ms
   handler.removeCallbacks(expire);handler.postDelayed(expire,ms+20)
@@ -73,7 +94,7 @@ class ClipController(private val ctx:Context,private val redraw:()->Unit){
  }
  fun stop(){
   if(active && privateField)p.edit().putLong("privateUntil",System.currentTimeMillis()).apply()
-  active=false;listen()
+  active=false;called=false;listen()
  }
  fun destroy(){
   p.unregisterOnSharedPreferenceChangeListener(prefsChanged)
@@ -83,7 +104,11 @@ class ClipController(private val ctx:Context,private val redraw:()->Unit){
  /** Đóng thanh: các nội dung này không hiện lại trên thanh nữa, lịch sử không đổi. */
  fun dismiss(){
   p.edit().putLong("dismissed",maxOf(System.currentTimeMillis(),recent.maxOfOrNull{it.time}?:0L)).apply()
-  recent.clear();expires=0L;handler.removeCallbacks(expire)
+  recent.clear();rest()
+ }
+ /** Ẩn thanh nhưng còn nhớ trong bộ nhớ, kể cả mã xác thực còn hạn, để [summon] gọi lại. */
+ fun tuck(){
+  p.edit().putLong("dismissed",maxOf(System.currentTimeMillis(),recent.maxOfOrNull{it.time}?:0L)).apply();rest()
  }
  fun remove(c:Clip){recent.removeAll{it.text==c.text};if(c.kind!=Clip.Kind.CODE)removed.add(c.text)}
  /** Vừa dán xong thì giữ thanh thêm một phút để dán tiếp. */

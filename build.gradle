@@ -9,7 +9,7 @@ android {
     else if (preview) applicationIdSuffix '.preview'
     manifestPlaceholders = [imeName: project.hasProperty('dynamicTest') ? 'Zenboard Dynamic' : project.hasProperty('sideTest') ? 'Zenboard Test' : 'Zenboard']
  }
- defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 52; versionName '0.9.13' }
+ defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 55; versionName '0.9.16' }
  // Mọi bản cài được đều ký bằng một khóa phát hành, đọc từ biến môi trường ngoài mã nguồn.
  signingConfigs {
     if (System.getenv('ZEN_STORE')) {
