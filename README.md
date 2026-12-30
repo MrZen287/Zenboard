@@ -1,4 +1,4 @@
-# Zenboard 0.9.3
+# Zenboard 0.9.5
 
 Trong Giới thiệu, nhấn Kiểm tra cập nhật để so sánh với bản phát hành ổn định trên GitHub. Chỉ khi bấm nút, Zenboard mới truy vấn API công khai. GitHub nhận địa chỉ IP và thông tin yêu cầu mạng, không nhận văn bản đã gõ. Nếu có bản mới, nút tải mở trình duyệt. Kiểm tra và cài đặt là hai thao tác riêng.
 
@@ -25,7 +25,7 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 
 - Chạm !#1 hoặc ABC để đổi bảng phím. Giữ 420 ms để nhập giọng nói. Lần đầu cần cấp quyền mic.
 - Giữ dấu phẩy để mở tiện ích. Chỉnh thứ tự tối đa bốn nút trong trang Thanh công cụ. Rà lỗi nằm trong Chỉnh văn bản và Báo lỗi gõ nằm trong Cài đặt.
-- Vuốt lên phím có từ gợi ý để chọn: từ dính theo ngón tay, rung nhẹ và sáng lên khi đủ ngưỡng, nhấc tay thì bay tới con trỏ. Kéo xuống lại để hủy.
+- Vuốt lên phím có từ gợi ý để chọn: từ dính theo ngón tay, rung nhẹ và sáng lên khi đủ ngưỡng, nhấc tay thì chữ bay thẳng lên và mờ dần trong 340 ms. Kéo xuống lại để hủy.
 - Gõ mặt cười như :)), :v, :(, <3 thì thanh công cụ hiện vài emoji. Chạm lần đầu để thay mặt cười, chạm tiếp để thêm. Gõ phím khác thì thanh tự ẩn. Tắt trong Thanh công cụ.
 - Gõ xong từ như sinh nhật, cà phê, cảm ơn thì dải từ gợi ý có thêm emoji hợp nghĩa (khi từ gợi ý hiện trên thanh). Chạm để chèn sau chữ.
 - Gõ phép tính rồi dấu bằng, như 250k x 3 =, thì hiện kết quả để chạm chèn vào. Số viết kiểu Việt Nam: chấm ngăn nghìn, phẩy thập phân.
@@ -35,7 +35,7 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 - Email và trang web bạn gõ trọn được nhớ trên máy, lần sau gõ vài chữ đầu là hiện lại. Giữ gợi ý để quên.
 - Nhập số điện thoại, địa chỉ nhà và dòng hay dùng trong Cài đặt, trang Mẫu câu. Gõ ba ký tự đầu, không cần dấu, thì hiện nguyên dòng. Ô điện thoại còn trống thì mời sẵn số.
 - Đặt chữ tắt cho số tài khoản hay đoạn dài trong trang Gõ tắt, mục Chữ tắt chỉ gợi ý. Gõ đúng chữ tắt thì nội dung hiện ra, chạm mới thay.
-- Ẩn hàng số trong Bố cục, mục Hàng số. Khi ẩn: giữ phím q đến p để gõ 1 đến 0, vuốt hàng q đến p sang trái để mở emoji, trang !#1 vẫn có hàng số. Gõ VNI thì hàng số luôn hiện.
+- Ẩn hàng số trong Bố cục, mục Hàng số. Khi ẩn: giữ phím q đến p để gõ 1 đến 0, khi bật cử chỉ thì vuốt trái từ dấu chấm để mở emoji, trang !#1 vẫn có hàng số. Gõ VNI thì hàng số luôn hiện.
 - Trong Bố cục, mục Một tay, có thể dồn bàn phím về bên trái hoặc bên phải khi dùng màn hẹp. Màn rộng vẫn dùng bố cục đầy đủ hoặc chia đôi như trước.
 - Trong bảng emoji, nút 🔍 mở các từ khóa tiếng Việt như cười, buồn, cảm ơn, đồng ý, cà phê, hoa, quà… Chạm từ khóa để lọc emoji, không cần gõ.
 - Vuốt phím xóa sang trái rồi nhấc tay để xóa theo từ, viên chữ trên phím cho biết sẽ xóa mấy từ. Kéo về điểm bắt đầu để hủy.
@@ -66,6 +66,13 @@ Kiểm tra JVM hiện có 19.152 ca gõ, sửa, gợi ý, chỗ chạm và lư�
 ## Build
 
 Mở thư mục dự án trong Android Studio. Dùng Gradle 9.6.0, Android Gradle Plugin 9.1.0, SDK 36 và JBR của Android Studio. Tạo bản thử cài song song (gói `vn.labansung.trial`): `. ./toolchain.ps1; & $gradle testViet assembleDebug -PsideTest` (cần khóa ký, xem mục Ký bản cài; chỉ kiểm biên dịch thì thêm `-Punsigned`). Chạy `& $gradle testViet` cho bộ kiểm thử JVM và `& $gradle benchViet` để đo gợi ý theo tập câu `too/bench/du-lieu.txt`. Mã nguồn trong src/main/java, cấu hình IME trong src/main/res/xml.
+
+## Dự đoán tiếng Việt ALM3
+
+- Kéo phím ⌫ sang trái để chọn tối đa tám từ. Kéo về điểm đầu để hủy. Thả để xóa và vuốt phải trong 5 giây để khôi phục ở ô nhập thông thường. Nếu ứng dụng không hỗ trợ vùng chọn hoặc vị trí con trỏ, phần xem trước và hiệu ứng có thể bị giới hạn.
+- XT9 tham gia sửa lỗi khi có kết quả trước lúc chốt từ. Giữ ưu tiên cho từ gõ tắt, lựa chọn cá nhân và bảng sửa cố định. Khi hai mô hình bất đồng, giữ chữ gốc và cho chọn gợi ý. XT9 có thể tự sửa đảo hai chữ liền kề hoặc lặp một chữ nếu từ đích có trong từ điển.
+- Sửa lỗi và gợi ý có hai công tắc riêng cho tự sửa XT9 và học XT9. Học cần bật ALM3 và học cá nhân. Hai tệp học dành cho bố cục rộng từ 600 dp và bố cục hẹp hoặc nổi. Xóa các từ đã học đặt lại cả hai.
+- Dịch vụ nội bộ :alm chạy cùng quyền ứng dụng, gồm quyền Internet. Phần tích hợp XT9 xử lý cục bộ. Dữ liệu DLM nằm trong no_backup/nuance, không mã hóa riêng và không nằm trong bản sao lưu Zenboard.
 
 ## Dữ liệu tiếng Việt
 

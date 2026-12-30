@@ -18,6 +18,7 @@ import kotlin.math.abs
 class SwipeRoot(ctx:Context,private val start:(Float,Float)->Boolean,private val accepts:(Boolean)->Boolean,
  private val flip:(Boolean)->Unit):LinearLayout(ctx){
  var motion=true
+ var berryFloor=false
  var ground=0
  /** Vuốt ngang bao nhiêu dp thì bắt đầu lật trang. */
  var reach=18
@@ -93,6 +94,10 @@ class SwipeRoot(ctx:Context,private val start:(Float,Float)->Boolean,private val
   invalidate()
  }
  override fun dispatchDraw(c:Canvas){
+  if(berryFloor && paddingBottom>0){
+   paint.color=android.graphics.Color.BLACK
+   c.drawRect(0f,(height-paddingBottom).toFloat(),width.toFloat(),height.toFloat(),paint)
+  }
   val s=shot
   if(s==null){super.dispatchDraw(c);return}
   if(!grip){

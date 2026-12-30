@@ -137,7 +137,7 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
  @JvmOverloads fun repair(raw:String,shown:String,opt:Options,model:WordModel,previous:String,before:String="",bold:Boolean=false,spelling:Boolean=false):String?{
   val r=raw.lowercase()
   val s=shown.lowercase()
-  if(r.length !in 3..10 || s in dict || s in slang || r in slang || r in foreign || Viet.english(r))return null
+  if(r.length !in 3..10 || (supplemental(s) && previous.isEmpty()) || s in dict || s in slang || r in slang || r in foreign || Viet.english(r))return null
   if(!r.all{it in 'a'..'z'})return null
   if(raw.drop(1).any{it.isUpperCase()} || raw[0].isUpperCase() && previous.isNotEmpty())return null
   if(r.toSet().size<=2 && r.length>=4)return null
@@ -150,7 +150,11 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
   val best=HashMap<String,Double>()
   fun offer(word:String,weight:Double){
    val w=word.lowercase()
-   if(w in dict)best.merge(w,weight*model.chance(w,previous,before),::maxOf)
+   if(w in dict){
+    // XT9 only reinforces context already seen by the local Vietnamese model.
+    val support=if(w in berryRank && previous.isNotEmpty() && model.follows(previous,w))1.04 else 1.0
+    best.merge(w,weight*model.chance(w,previous,before)*support,::maxOf)
+   }
   }
   val plainOnly=r.none{it in "aeiouy"}
   fun key(k:String,weight:Double){
@@ -168,6 +172,7 @@ class Lexicon @JvmOverloads constructor(words:List<String>,english:Collection<St
   // Lỗi trên từng phím. Đã xét bằng chỗ chạm rồi ([spelling]) thì bỏ qua.
   fun pick():String?{
    val top=best.maxByOrNull{it.value}?:return null
+   if(supplemental(s) && !model.follows(previous,top.key))return null
    var second=0.0
    for((k,v) in best)if(k!=top.key && v>second)second=v
    if(top.value<(if(bold)2e-5 else 5e-5) || top.value<second*(if(bold)1.5 else 3.0))return null

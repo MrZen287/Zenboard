@@ -2,6 +2,8 @@ plugins { id 'com.android.application' version '9.1.0' }
 android {
  namespace 'vn.labansung'
  compileSdk 36
+ androidResources { noCompress += ["ldb"] }
+ packaging { jniLibs { useLegacyPackaging = true } }
  defaultConfig {
     def preview = project.hasProperty('previewIme')
     if (project.hasProperty('dynamicTest')) applicationIdSuffix '.dynamic'
@@ -9,7 +11,7 @@ android {
     else if (preview) applicationIdSuffix '.preview'
     manifestPlaceholders = [imeName: project.hasProperty('dynamicTest') ? 'Zenboard Dynamic' : project.hasProperty('sideTest') ? 'Zenboard Test' : 'Zenboard']
  }
- defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 40; versionName '0.9.3' }
+ defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 44; versionName '0.9.5' }
  // Mọi bản cài được đều ký bằng một khóa phát hành, đọc từ biến môi trường ngoài mã nguồn.
  signingConfigs {
     if (System.getenv('ZEN_STORE')) {

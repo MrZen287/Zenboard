@@ -19,20 +19,26 @@ object BerryRules {
    else->if(composed=="phbản")version() else null
   }
  }
- const val DURATION_MS=1000
- const val RISE_DP=80f
+ enum class Swipe { TAP, DELETE, RESTORE, SYMBOLS }
+ fun swipe(dx:Float,dy:Float):Swipe=when{
+  dy>=40f && dy>kotlin.math.abs(dx)*1.45f->Swipe.SYMBOLS
+  kotlin.math.abs(dx)>=56f && kotlin.math.abs(dx)>kotlin.math.abs(dy)*1.65f->if(dx<0)Swipe.DELETE else Swipe.RESTORE
+  else->Swipe.TAP
+ }
+ const val DURATION_MS=340
+ const val RISE_DP=64f
  // Speed is in dp/ms. Match the release velocity within a comfortable range.
- fun boost(speed:Float)=(speed*DURATION_MS/RISE_DP-2f).coerceIn(0f,4f)
- fun progress(t:Float,boost:Float=1f):Float {
+ fun boost(speed:Float)=(speed*DURATION_MS/RISE_DP).coerceIn(1.25f,2.65f)
+ fun progress(t:Float,boost:Float=1.85f):Float {
   val x=t.coerceIn(0f,1f)
-  val rest=1f-x
-  return 1f-rest*rest/(1f+boost*x)
+  // Hermite: tiếp nối tốc độ nhả tay và hạ vận tốc về 0 ở cuối.
+  return x*x*(3f-2f*x)+boost*x*(1f-x)*(1f-x)
  }
  fun flightY(start:Float,density:Float,q:Float)=start-RISE_DP*density*q
  fun flightAlpha(initial:Float,t:Float):Float {
-  val x=((t-.08f)/.92f).coerceIn(0f,1f)
+  val x=((t-.16f)/.84f).coerceIn(0f,1f)
   return initial*(1f-x*x*(3f-2f*x))
  }
- fun scale(q:Float)=1f-.09f*q
+ fun scale(q:Float)=1f-.055f*q*q
  fun active(elapsedNs:Long)=elapsedNs in 0 until DURATION_MS*1_000_000L
 }

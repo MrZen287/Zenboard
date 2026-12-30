@@ -60,6 +60,11 @@ class TestViet {
  }
  static void flicks(){
   int[] t=new int[2];
+  checkPolicy(InputPolicy.xtVote("trogn","trogn","trong").equals("trong"),"XT9 swap");
+  checkPolicy(InputPolicy.xtVote("xinn","xinn","xin").equals("xin"),"XT9 duplicate");
+  checkPolicy(InputPolicy.xtVote("xni","xin","xịn").equals("xni"),"XT9 conflict");
+  checkPolicy(InputPolicy.xtVote("xni","xin","xin").equals("xin"),"XT9 consensus");
+  checkPolicy(InputPolicy.xtVote("chào","chào","hào").equals("chào"),"XT9 unrelated");
   checkPolicy(swipe(t,new float[]{0,8,60},new float[]{1,16,120},new float[]{1,26,200}).picks() && t[0]==1 && t[1]==0,"flick slow past the line");
   checkPolicy(!swipe(new int[2],new float[]{0,8,100},new float[]{0,15,300}).picks(),"flick short and slow is a tap");
   checkPolicy(swipe(new int[2],new float[]{0,6,10},new float[]{0,14,22}).picks(),"flick short but quick");
@@ -92,6 +97,12 @@ class TestViet {
   var english=new English(Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
   var s=new Suggest(lex,english,none);
   var br=BerryRules.INSTANCE;
+  checkPolicy(br.swipe(-80,4)==BerryRules.Swipe.DELETE,"swipe left");
+  checkPolicy(br.swipe(60,-9)==BerryRules.Swipe.RESTORE,"swipe right");
+  checkPolicy(br.swipe(9,52)==BerryRules.Swipe.SYMBOLS,"swipe down");
+  checkPolicy(br.swipe(4,-81)==BerryRules.Swipe.TAP,"up reserved for flick");
+  checkPolicy(br.swipe(-58,52)==BerryRules.Swipe.TAP,"diagonal");
+  checkPolicy(br.swipe(20,0)==BerryRules.Swipe.TAP,"normal tap drift");
   kotlin.jvm.functions.Function0<java.time.LocalDateTime> now=()->java.time.LocalDateTime.of(2026,2,3,7,5);
   checkPolicy("03/02/2026".equals(br.expand("Ngdd","Ngđ",Map.of(),true,now,()->"test")),"date");
   checkPolicy("07:05".equals(br.expand("thgdd","thgđ",Map.of(),true,now,()->"test")),"time");
@@ -99,22 +110,30 @@ class TestViet {
   checkPolicy(br.expand("ngdd","ngđ",Map.of("ngđ","custom"),true,now,()->"test")==null,"shown override");
   checkPolicy(br.expand("ngdd","ngđ",Map.of("ngdd","custom"),true,now,()->"test")==null,"raw override");
   checkPolicy(br.expand("ngdd","ngđ",Map.of(),false,now,()->"test")==null,"restricted");
-  checkPolicy(BerryRules.DURATION_MS==1000 && BerryRules.RISE_DP==80f && br.active(999999999L) && !br.active(1000000000L),"flight duration");
+  checkPolicy(BerryRules.DURATION_MS==340 && BerryRules.RISE_DP==64f && br.active(339999999L) && !br.active(340000000L),"flight duration");
   for(float speed:new float[]{-.4f,0f,.2f,.35f,1.7f}){
    float boost=br.boost(speed);
-   checkPolicy(br.progress(.01f,boost)>.018f && br.progress(0f,boost)==0 && br.progress(1f,boost)==1,"no pause");
+   checkPolicy(br.progress(.01f,boost)>.012f && br.progress(0f,boost)==0 && br.progress(1f,boost)==1,"no pause");
    for(int hz:new int[]{60,90,120}){
     float prev=0f,opacity=.8f;
-    for(int frame=1;frame<=hz;frame++){
-     float t=(float)frame/hz, q=br.progress(t,boost),alpha=br.flightAlpha(.8f,t);
+    for(int frame=1;frame<=Math.ceil(hz*.34);frame++){
+     float t=Math.min(1f,frame*1000f/(hz*BerryRules.DURATION_MS)), q=br.progress(t,boost),alpha=br.flightAlpha(.8f,t);
      checkPolicy(q>=prev && q<=1f && alpha<=opacity && alpha>=0f && br.scale(q)>=.90f && br.scale(q)<=br.scale(prev),"flight "+hz);
      prev=q;opacity=alpha;
     }
     checkPolicy(opacity==0 && br.flightAlpha(.8f,0f)==.8f && br.flightAlpha(.8f,.99f)<.001f,"fade to zero");
     for(float density:new float[]{1f,2f,2.625f,3.5f})
-     checkPolicy(br.flightY(430f,density,prev)==430f-80f*density,"80dp");
+     checkPolicy(br.flightY(430f,density,prev)==430f-64f*density,"64dp");
    }
   }
+  var prior=ask("","",model,true,"xin");
+  var baseTips=new Tips(prior,Map.of('c',"chào"),Map.of('c',"chào"),null,List.of(),true,null);
+  var combined=AlmRank.INSTANCE.merge(baseTips,List.of("lỗi","chào","cảm ơn","hỏi",".","xin"));
+  checkPolicy("lỗi".equals(combined.getTips().get('l')) && "chào".equals(combined.getTips().get('c')),"ALM3 blend");
+  checkPolicy(!combined.getTips().containsKey('x') && combined.getCorrection()==null && combined.getChecked(),"ALM3 no echo or replacement");
+  var partial=new Tips(ask("kh","kh",model,true,"tôi"),Map.of(),Map.of(),"test",List.of(),true,"test");
+  var match=AlmRank.INSTANCE.merge(partial,List.of("tôi","không","đang","khá"));
+  checkPolicy("không".equals(match.getTips().get('o')) && !match.getTips().containsValue("tôi") && "test".equals(match.getRepair()),"ALM3 prefix");
   var trusted=Files.readAllLines(Path.of("src/main/assets/am-tiet.txt"));
   var berryWords=Files.readAllLines(Path.of("src/main/assets/berry-vi.txt"));
   var baseLex=new Lexicon(trusted,Files.readAllLines(Path.of("src/main/assets/en-common.txt")));
@@ -531,6 +550,9 @@ class TestViet {
   n++;if(!InputPolicy.INSTANCE.pinned("✓,mic,flag,edit").equals(List.of("edit")))fail++;
   n++;if(InputPolicy.INSTANCE.offset(.3f,12)!=0f || InputPolicy.INSTANCE.offset(.3f,30)!=.12f)fail++;
   n++;if(!InputPolicy.INSTANCE.protectedName("Laanh","anh") || !InputPolicy.INSTANCE.protectedName("iPhone",""))fail++;
+  checkPolicy(InputPolicy.INSTANCE.eraseWordsIn("đẹp  ")==1,"one highlighted word");
+  checkPolicy(InputPolicy.INSTANCE.eraseWordsIn("đang đi ")==2,"two highlighted words");
+  checkPolicy(InputPolicy.INSTANCE.eraseWordsIn("")==0,"no selection");
   n++;if(InputPolicy.INSTANCE.eraseLength("Tôi đang đi a",1)!=1 || InputPolicy.INSTANCE.eraseLength("đi a",0)!=0)fail++;
   n++;if(!InputPolicy.INSTANCE.pinned("edit,mic,edit,▣,bad").equals(List.of("edit","▣")))fail++;
   n++;if(!ClipRules.INSTANCE.sensitive("123 456") || !"123456".equals(ClipRules.INSTANCE.otp("OTP 123 456")))fail++;

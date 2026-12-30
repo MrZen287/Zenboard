@@ -462,7 +462,7 @@ class Settings:Activity(){
  private var heroTap:View?=null
   private var worn=""
   private var tryout:EditText?=null
-  private fun previewRows():List<String> = if(InputPolicy.noDigits(p.getBoolean("hideDigits",false),p.getInt("input",0)==1)) MiniBoard.FULL
+  private fun previewRows():List<String> = if(InputPolicy.noDigits(if(int("skin",2)==Skin.BERRY)!p.getBoolean("berryDigits",false) else p.getBoolean("hideDigits",false),p.getInt("input",0)==1)) MiniBoard.FULL
    else listOf("1 2 3 4 5 6 7 8 9 0")+MiniBoard.FULL
   private fun fillHome(at:Page){
   val body=at.body
@@ -590,6 +590,9 @@ class Settings:Activity(){
   val spell=on("spell");val learn=on("personal")
   Card(b,"Gợi ý").apply{
    toggle("spell","Gợi ý từ và tự sửa","Vuốt lên phím có gợi ý để chọn từ",true)
+   toggle("alm3","Dự đoán tiếng Việt ALM3","Kết hợp mô hình BlackBerry với Zenboard ngay trên máy. Bỏ qua ô nhập riêng tư và ô tắt gợi ý.",true,spell)
+   toggle("xtCorrect","Tự sửa với XT9","Ưu tiên khi hai bộ sửa đồng ý. XT9 có thể sửa lỗi đảo hoặc lặp chữ.",true,spell)
+   toggle("xtLearn","Học cách gõ với XT9","Cần bật ALM3 và học cá nhân. Lưu riêng theo màn hình trên máy, không mã hóa riêng và không sao lưu.",true,spell)
    choice("hintPlace","Từ gợi ý hiện ở","Trên phím","Trên thanh","Cả hai",note="Thanh nằm phía trên bàn phím, cùng chỗ với thanh dán. Chạm một từ để chọn.",needs=spell)
    toggle("phrase","Gợi ý cả cụm","Thêm tối đa bốn chữ sau từ gợi ý khi đủ chắc chắn",true,spell)
    toggle("enTips","Gợi ý từ tiếng Anh","Hiện khi nhận ra bạn đang gõ tiếng Anh",true,spell)
@@ -602,10 +605,10 @@ class Settings:Activity(){
    toggle("space","Tự thêm dấu cách sau dấu câu")
   }
   Card(b,"Học từ bạn").apply{
-   toggle("personal","Học theo thói quen của bạn","Chỉ đọc khi mở bàn phím ở ô nhập thông thường, đã mã hóa",true)
+   toggle("personal","Học theo thói quen của bạn","Kho từ Zenboard được mã hóa. XT9 dùng tệp học riêng.",true)
    toggle("kinds","Phân biệt ứng dụng khi học","Tắt để dùng chung gợi ý cho tất cả ứng dụng",true,learn)
    toggle("perApp","Gợi ý riêng từng ứng dụng","Chỉ dùng mã ứng dụng rút gọn trên máy. Tắt để dùng chung theo nhóm.",true){learn() && p.getBoolean("kinds",true)}
-   button("Xóa các từ đã học",danger=true){ask("Xóa toàn bộ từ, cặp từ và địa chỉ đã học?","Không lấy lại được, trừ khi bạn có tệp sao lưu."){Personal.reset(this@Settings);getSharedPreferences("adapt",0).edit().clear().apply();say("Đã xóa")}}
+   button("Xóa các từ đã học",danger=true){ask("Xóa toàn bộ từ, cặp từ và địa chỉ đã học?","Không lấy lại được, trừ khi bạn có tệp sao lưu."){val erased=Dlm.reset(this@Settings);Personal.reset(this@Settings);getSharedPreferences("adapt",0).edit().clear().apply();say(if(erased)"Đã xóa" else "Chưa xóa hết dữ liệu XT9")}}
   }
  }
  private fun pairs()=p.getString("pairs","ko=không\ndc=được\nđc=được\nntn=như thế nào").orEmpty().lines()
@@ -727,7 +730,13 @@ class Settings:Activity(){
   }
   var shapes:()->Unit={}
   fun skin(kind:Int,shape:Int)=Skin(kind,look.dark,null,.4f,.5f,shape)
-  Card(b,"Bộ giao diện").tiles("skin","Kiểu bàn phím",SKINS,"Ở kiểu Berry, giữ phím chữ để gõ ký hiệu nhỏ ở góc phím.",3,{skin(it,0)},listOf("z e n","|a b|"),34){refresh();shapes()}
+  Card(b,"Bộ giao diện").tiles("skin","Kiểu bàn phím",SKINS,"Ở kiểu Berry, vuốt xuống để xem ký hiệu hoặc giữ phím chữ để gõ ký hiệu phụ.",3,{skin(it,0)},listOf("z e n","|a b|"),34){refresh();shapes()}
+  Card(b,"Cử chỉ trên mọi giao diện").toggle("berrySwipe","Vuốt trên phím chữ","Trái để xóa từ, phải để khôi phục trong 5 giây, xuống để mở ký hiệu. Khi ẩn hàng số, vuốt trái từ dấu chấm để mở emoji.",true)
+  Card(b,"Berry").apply{
+   toggle("berryPanels","Trượt chậm để mở bảng","Kéo từ 0,38 đến 0,65 giây. Sang phải mở mẫu câu, sang trái mở số. Vuốt nhanh để xóa hoặc khôi phục.",false,{p.getBoolean("berrySwipe",true)})
+   toggle("berryDigits","Hàng số riêng của Berry","Mặc định dùng bốn hàng như BlackBerry. VNI luôn có hàng số.",false)
+   toggle("berryShelf","Thanh công cụ Berry","Mẫu câu, emoji, cài đặt, chỉnh văn bản và bộ nhớ tạm.",true)
+  }
   Card(b,"Samsung").toggle("dynamic","Dynamic","Lấy màu chủ đạo từ biểu tượng ứng dụng. Nếu không có màu phù hợp, dùng màu hệ thống. Tắt ảnh nền để sử dụng.",false,{int("skin",2)==Skin.SAMSUNG && !p.getBoolean("photo",false)}){refresh()}
   val glass={int("skin",2)==Skin.GLASS}
   Card(b,"Kính lỏng").apply{
@@ -777,7 +786,7 @@ class Settings:Activity(){
    toggle("sideDigits","Cụm số 3 × 4","Chạm !#1 để mở bốn hàng. Nút 1234 đổi nhanh sang hàng số ngang.",false){gate()}
    toggle("leftPad","Đặt cụm số bên trái","Tắt để đặt số bên phải.",false,needs=on("sideDigits",false))
   }
-  Card(b,"Hàng số").toggle("hideDigits","Ẩn hàng số phía trên","Giữ phím q đến p để gõ số, hoặc chạm !#1. Vuốt hàng q đến p sang trái để mở emoji. Khi gõ VNI thì hàng số luôn hiện vì cần để bỏ dấu.",needs={p.getInt("input",0)!=1}){if(wide)sync()}
+  Card(b,"Hàng số").toggle("hideDigits","Ẩn hàng số phía trên","Giữ phím q đến p để gõ số, hoặc chạm !#1. Khi bật cử chỉ, vuốt trái từ dấu chấm để mở emoji. Khi gõ VNI thì hàng số luôn hiện vì cần để bỏ dấu.",needs={p.getInt("input",0)!=1}){if(wide)sync()}
   Card(b,"Khi mở máy ra").apply{
    val split={p.getInt("layoutOpen",0)==Fold.SPLIT}
    choice("layoutOpen","Bố cục khi mở",*OPEN,note="Chia đôi: mỗi nửa nằm sát một ngón cái."){Sizes.forget(p,Sizes.EDGE)}

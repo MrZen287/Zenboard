@@ -20,7 +20,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   val row=key.parent as? ViewGroup?:return null
   for(i in 1 until row.childCount-1){
    val v=row.getChildAt(i)
-   if(v is android.widget.Space && v.width>key.width*.6f)return v
+   if(v.tag=="splitGap")return v
   }
   return null
  }
@@ -34,6 +34,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   val show=Spring(0f);val lift=Spring(0f);val arm=Spring(0f)
   /** Khoảng còn lệch với ngón tay lúc vừa bắt được từ, tắt dần để từ không nhảy. */
   val offX=Spring(0f);val offY=Spring(0f)
+  var minX=0f;var maxX=0f
   var homeX=0f;var homeY=0f;var room=0f;var size=0f
   var wait=0f
   var held=false;var leaving=false
@@ -124,9 +125,11 @@ class HintLayer(private val board:ViewGroup):View(board.context){
     val middle=(k.left+k.width/2f+(t.key.left+t.key.width/2f))/2+(t.key.parent as View).left
     if(middle<cx)left=max(left,middle+1.5f*u) else right=min(right,middle-1.5f*u)
    }
-   if(!space)gap(t.key)?.let{
+   t.minX=0f;t.maxX=board.width.toFloat()
+   gap(t.key)?.let{
     val origin=rect.left-t.key.left
-    if(t.key.left<it.left)right=min(right,(origin+it.left).toFloat()) else left=max(left,(origin+it.right).toFloat())
+    if(t.key.left<it.left)t.maxX=(origin+it.left).toFloat() else t.minX=(origin+it.right).toFloat()
+    right=min(right,t.maxX);left=max(left,t.minX)
    }
    t.room=max(1f,right-left)
    text.textSize=t.size
@@ -167,21 +170,26 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    tags.remove(t)
   }
   t.held=false;t.progress=0f
-  wake()
+  invalidate()
  }
  /** Nằm yên thì thu cho vừa chỗ trống, nhấc lên thì trở về đủ cỡ. */
  private fun scaleOf(t:Tag):Float{
   text.textSize=t.size
   val fit=min(1f,t.room/max(1f,text.measureText(t.word)))
   val lift=t.lift.x.coerceIn(0f,1f)
-  return (fit+(1.45f-fit)*lift+.2f*t.arm.x)*(if(t.leaving)1f else .84f+.16f*t.show.x)*(1-.05f*focus.x*(1-lift))
+  val wanted=(fit+(1.27f-fit)*lift+.07f*t.arm.x)*(if(t.leaving)1f else .84f+.16f*t.show.x)*(1-.05f*focus.x*(1-lift))
+  return if(split)min(wanted,max(1f,t.maxX-t.minX-4*u)/max(1f,text.measureText(t.word))) else wanted
  }
  /** Chỗ đứng ngang, giữ cho từ đang phóng to không tràn khỏi mép. */
  private fun seat(t:Tag):Float{
   val lift=t.lift.x.coerceIn(0f,1f)
-  if(lift==0f)return t.x.x
+  if(lift==0f && !split)return t.x.x
   text.textSize=t.size
   val half=(text.measureText(t.word)/2+8*u)*scaleOf(t)
+  if(split){
+   val mid=(t.minX+t.maxX)/2
+   return t.x.x.coerceIn(min(t.minX+half,mid),max(t.maxX-half,mid))
+  }
   return t.x.x.coerceIn(min(half,width/2f),max(width-half,width/2f))*lift+t.x.x*(1-lift)
  }
  override fun onDraw(c:Canvas){
@@ -200,7 +208,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    if(t.wait>0f){t.wait-=dt;busy=true;continue}
    t.show.step(if(t.leaving)0f else 1f,if(t.leaving)48f else 30f,dt)
    t.lift.step(if(t.held)min(1f,.35f+t.progress) else 0f,if(t.held)34f else 22f,dt)
-   t.arm.bounce(if(armedTag===t)1f else 0f,if(armedTag===t)30f else 26f,if(armedTag===t).5f else .9f,dt)
+   t.arm.step(if(armedTag===t)1f else 0f,32f,dt)
    if(t.held){
     // Dính thẳng vào ngón tay, chỉ phần lệch ban đầu là tắt dần, nên không có độ trễ.
     t.offX.step(0f,32f,dt,.3f);t.offY.step(0f,32f,dt,.3f)
@@ -240,43 +248,55 @@ class HintLayer(private val board:ViewGroup):View(board.context){
  }
 }
 
-/** Cùng hiệu ứng BlackBerry Classic trên mọi giao diện. */
-class WordFlight(private val host:ViewGroup):View(host.context){
- private class Go(val sprite:Sprite,val x:Float,val y:Float,val size:Float,val tone:Int,val dark:Boolean,val opacity:Float,val lift:Float,val boost:Float){
-  val start=frameTime()
- }
- private val u=resources.displayMetrics.density
- private val list=ArrayList<Go>(6)
+/** A small cached overlay follows the original word. Only its transform and opacity change. */
+class WordFlight(private val host:ViewGroup){
+ private val u=host.resources.displayMetrics.density
+ private val active=mutableSetOf<android.animation.ValueAnimator>()
  private val rect=Rect()
- init{
-  importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
-  host.overlay.add(this)
-  host.addOnLayoutChangeListener{_,l,t,r,b,_,_,_,_->layout(0,0,r-l,b-t)}
- }
- fun clear(){if(list.isNotEmpty()){list.clear();invalidate()}}
+ fun clear(){active.toList().forEach{it.cancel()}}
  internal fun launch(sprite:Sprite,from:HintLayer,x:Float,y:Float,size:Float,tone:Int,dark:Boolean,opacity:Float,lift:Float,speed:Float){
-  if(opacity<=0f || !host.isAttachedToWindow)return
+  if(opacity<=0f || size<=0f || !host.isAttachedToWindow)return
   rect.setEmpty()
   host.offsetDescendantRectToMyCoords(from.home,rect)
-  list.add(Go(sprite,x+rect.left,y+rect.top,size,tone,dark,opacity,lift,BerryRules.boost(speed)))
-  invalidate()
- }
- override fun onDraw(c:Canvas){
-  val now=frameTime()
-  val each=list.iterator()
-  while(each.hasNext()){
-   val g=each.next()
-   val elapsed=(now-g.start).coerceAtLeast(0L)
-   if(!BerryRules.active(elapsed)){each.remove();continue}
-   val t=elapsed/(BerryRules.DURATION_MS*1_000_000f)
-   val q=BerryRules.progress(t,g.boost)
-   val scale=g.size*BerryRules.scale(q)
-   // Continue the same outline and shadow used while dragging, then soften both.
-   val rim=if(g.lift>0f)min(1f,.5f+g.lift)*(1f-q) else 0f
-   c.save();c.translate(g.x,BerryRules.flightY(g.y,u,q));c.scale(scale,scale)
-   g.sprite.draw(c,g.tone,BerryRules.flightAlpha(g.opacity,t),g.dark,rim,g.lift*(1f-.6f*q))
-   c.restore()
+  val cx=x+rect.left
+  val cy=y+rect.top
+  val halfW=ceil((sprite.wide*.5f+8*u)*size).toInt()
+  val halfH=ceil((sprite.size+8*u)*size).toInt()
+  val word=object:View(host.context){
+   override fun onDraw(c:Canvas){
+    c.save()
+    c.translate(halfW.toFloat(),halfH.toFloat())
+    c.scale(size,size)
+    sprite.draw(c,tone,1f,dark,if(lift>0f)min(1f,.5f+lift) else 0f,lift)
+    c.restore()
+   }
   }
-  if(list.isNotEmpty())postInvalidateOnAnimation()
+  word.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+  word.layout(0,0,2*halfW,2*halfH)
+  word.translationX=cx-halfW
+  word.translationY=cy-halfH
+  word.alpha=opacity
+  if(host.isHardwareAccelerated)word.setLayerType(View.LAYER_TYPE_HARDWARE,null)
+  host.overlay.add(word)
+  val boost=BerryRules.boost(speed)
+  val flight=android.animation.ValueAnimator.ofFloat(0f,1f)
+  active.add(flight)
+  flight.duration=BerryRules.DURATION_MS.toLong()
+  flight.interpolator=null
+  flight.addUpdateListener{
+   val t=it.animatedFraction
+   val q=BerryRules.progress(t,boost)
+   word.translationY=BerryRules.flightY(cy-halfH,u,q)
+   word.alpha=BerryRules.flightAlpha(opacity,t)
+   word.scaleX=BerryRules.scale(q)
+   word.scaleY=word.scaleX
+  }
+  flight.addListener(object:android.animation.AnimatorListenerAdapter(){
+   override fun onAnimationEnd(animation:android.animation.Animator){
+    host.overlay.remove(word)
+    active.remove(flight)
+   }
+  })
+  flight.start()
  }
 }

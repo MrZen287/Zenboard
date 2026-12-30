@@ -16,3 +16,7 @@ Từ 0.7.6 không đóng gói keyprior.bin. Bảng phím Telex được dựng t
 Ai dùng lại Zenboard phải giữ các ghi công trên và tuân theo giấy phép riêng của từng phần.
 
 Danh sách berry-vi.txt có nguồn từ XT9/ALM3 của Nuance. Giấy phép MIT của mã Zenboard không cấp quyền phân phối lại danh sách này cho bên thứ ba.
+
+## Thành phần Nuance của bản 0.9.5
+
+Bộ chạy ARM64 libnative-lib.so, assets/ldb/Blackberry_1305_r1-8_VIlsUN_xt9_ALM3.ldb, assets/kdb/qwerty_vkb.xml và danh sách berry-vi.txt bắt nguồn từ APK BlackBerry Keyboard 4.1904.3.16701 bản offline người dùng cung cấp. Đầu tệp LDB ghi ©2001-2017 Nuance Communications. Chủ dự án xác nhận có quyền phân phối bản đầy đủ. Các thành phần Nuance không thuộc giấy phép MIT của Zenboard.

@@ -18,13 +18,13 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
  val dark=kind==GLASS && glassStyle==2 || kind==BERRY || (if(photo!=null)Photo.shade(photo)<.55f else night)
  val ink=if(kind==BERRY)0xffffffff.toInt() else if(dark)0xfffafaff.toInt() else 0xff151519.toInt()
  val ground:Int get()=tint(when(kind){
-  BERRY->0xff191919.toInt()
+  BERRY->0xff262626.toInt()
   GLASS->if(glassStyle==2)0xff030508.toInt() else if(dark)0xff10131f.toInt() else 0xffdfe6f4.toInt()
   else->if(dark)0xff010102.toInt() else 0xffe9eaf0.toInt()
  },if(dark).19f else .21f)
  val strip:Int get()=tint(when{
   photo!=null || kind==GLASS->if(glassStyle==2)0xff030508.toInt() else if(dark)0x66101218 else 0x66ffffff
-  kind==BERRY->0xff151517.toInt()
+  kind==BERRY->0xff262626.toInt()
   dark->0xff17171a.toInt()
   else->0xffdcdee4.toInt()
  },.26f)
@@ -35,7 +35,7 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   val seen=photo?.let{Photo.top(it,focus)}?:ground
   return when{
    accent!=null->strip
-   kind==BERRY && photo==null->0xff111113.toInt()
+   kind==BERRY && photo==null->0xff262626.toInt()
    picture->blend(seen,if(dark)Color.BLACK else Color.WHITE,.35f)
    dark->0xff111216.toInt()
    else->0xffdfe1e8.toInt()
@@ -159,13 +159,17 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   }
   private fun berry(c:Canvas){
    fill.shader=null
-   fill.color=if(owner.isPressed)0xff0393cd.toInt() else 0xff191919.toInt()
+   fill.color=if(owner.isPressed)0xff0393cd.toInt() else if(special)0xff191919.toInt() else 0xff262626.toInt()
    if(photo!=null)fill.alpha=(255*(1-clear)).toInt().coerceIn(0,255)
    // Preserve the contiguous Holo keys at default spacing.
    val custom=shape!=0
    box.inset(if(custom)dx else max(0f,dx*(gapX-1f)),if(custom)dy else max(0f,dy*(gapY-1f)))
    val radius=corner(0f)
    form(c,radius,fill)
+   if(!special && !custom){
+    fill.color=0xff393939.toInt()
+    c.drawRect(box.right-max(1f,.7f*u),box.top+7*u,box.right,box.bottom-5*u,fill)
+   }
    fill.color=0xff3b3b3b.toInt()
    c.save()
    c.clipRect(box.left,box.top,box.right,box.top+min(3*u,box.height()))

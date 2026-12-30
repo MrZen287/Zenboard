@@ -43,6 +43,26 @@ class Board:InputMethodService(){
  private var shown=""
  private var undo:Pair<String,String>?=null
  private var symbols=false
+ private var berrySwipe=false
+ private var quickSymbols=false
+ private data class Removed(val text:String,val left:String,val right:String,val until:Long)
+ private var removed:Removed?=null
+ private val expireRemoved=Runnable{removed=null}
+ private fun restoreWord(){
+  val saved=removed?:return
+  removed=null
+  val conn=ic?:return
+  if(android.os.SystemClock.uptimeMillis()>saved.until || !conn.getSelectedText(0).isNullOrEmpty())return
+  if(conn.getTextBeforeCursor(48,0)?.toString()!=saved.left || conn.getTextAfterCursor(24,0)?.toString()!=saved.right)return
+  if(conn.commitText(saved.text,1)){clear();resetWords();toolbar()}
+ }
+ private fun changeSymbols(){
+  end();horizontalDigits=false
+  if(!symbols){symbols=true;symbolPage=1}
+  else if(symbolPage==1)symbolPage=0 else symbols=false
+  quickSymbols=symbols
+  drawBoard()
+ }
  private var shift=false
  private var locked=false
  private var lastShift=0L
@@ -89,7 +109,7 @@ class Board:InputMethodService(){
   w.insetsController?.setSystemBarsAppearance(if(dark)0 else WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
  }
  /** Khoảng trống dưới phím khi chưa nâng. */
- private fun floor()=if(floating)dp(8) else if(idx("dock")==1)lowest else maxOf(navInset,px(if(wide)170 else 145))
+ private fun floor()=if(floating)dp(8) else if(idx("dock")==1)lowest else if(skin.kind==Skin.BERRY && !wide)maxOf(navInset,dp(48)) else maxOf(navInset,px(if(wide)170 else 145))
  private fun safeBottom(){
   val padding=floor()+if(floating)0 else lift
   if(root.paddingBottom!=padding)root.setPadding(root.paddingLeft,0,root.paddingRight,padding)
@@ -216,10 +236,11 @@ class Board:InputMethodService(){
   stopHealing()
   if(visible){watch();timer.postDelayed(heal,420)}
  }
- override fun onDestroy(){sounds.close();tintHost=null;stopHealing();timer.removeCallbacks(backToWords);thinker.shutdown();marker.shutdown();clips.destroy();super.onDestroy()}
+ override fun onDestroy(){alm.close();sounds.close();tintHost=null;stopHealing();timer.removeCallbacks(backToWords);thinker.shutdown();marker.shutdown();clips.destroy();super.onDestroy()}
  override fun onFinishInputView(finishingInput:Boolean){
+  resetAlm()
   closing?.clear();stopSizing(false)
-  FixBurst.clear();flight?.clear();waiting=null
+  cancelErase();FixBurst.clear();flight?.clear();waiting=null
   // Android đã chốt chữ đang gõ khi ẩn bàn phím, giữ lại sẽ gõ lặp.
   if(raw.isNotEmpty()){ic?.finishComposingText();clear()}
   val had=panelOpen;panelOpen=false
@@ -509,7 +530,7 @@ class Board:InputMethodService(){
  private fun roof():Int{
   val view=clipBar?:return 0
   view.getLocationInWindow(corner)
-  return corner[1]+view.height-if(::bar.isInitialized && bar.visibility==View.VISIBLE)dp(46) else view.space
+  return corner[1]+view.height-if(::bar.isInitialized && bar.visibility==View.VISIBLE)bar.layoutParams.height else view.space
  }
  /** Vùng trong suốt phía trên phím không chiếm chỗ của ứng dụng và không nhận chạm, trừ phần thanh dán đang hiện. */
  override fun onComputeInsets(out:Insets){
@@ -524,6 +545,9 @@ class Board:InputMethodService(){
   out.touchableRegion.set(corner[0],top,corner[0]+box.width,corner[1]+box.height)
  }
  override fun onStartInput(info:EditorInfo,restarting:Boolean){
+  cancelLesson()
+  resetAlm()
+  cancelErase();removed=null;quickSymbols=false
   closing?.clear()
   super.onStartInput(info,restarting)
   if(!restarting)stopSizing(false)
@@ -592,12 +616,16 @@ class Board:InputMethodService(){
   if(::root.isInitialized)drawBoard()
  }
  override fun onFinishInput(){
+  cancelLesson()
+  resetAlm()
+  removed=null;quickSymbols=false
   keepAddress(false)
   near=null;wrote=null;touched=false;tails=emptyList();field=null
   clips.stop();clear();super.onFinishInput()}
  override fun onUpdateSelection(os:Int,oe:Int,s:Int,e:Int,cs:Int,ce:Int){
   super.onUpdateSelection(os,oe,s,e,cs,ce)
   selection=if(s==e)s else -1
+  if(dragErase!=null)return
   if(s==0 && e==0 && touched && !erasing && !wrote.isNullOrBlank() && ic?.getTextAfterCursor(1,0).isNullOrEmpty())keepAddress(false)
   if(s!=os || e!=oe)follow()
   // Gửi tin xong ô nhập trống thì không còn câu nào để thêm dấu.
@@ -664,13 +692,20 @@ class Board:InputMethodService(){
  /** Người dùng từng bấm xóa để lấy lại đúng từ này. */
  private fun uses(a:String,b:String)=personal && Personal.uses(a,b)
  private fun settled(w:String)=w.lowercase() in rejected || (personal && Personal.kept(w))
- private fun fixed():String{
+ private fun fixed(onConflict:(String)->Unit):String{
   if(quiet || literal || englishWord || settled(shown))return shown
   if(enabled("short"))(shortcuts[raw.lowercase()]?:shortcuts[shown.lowercase()])?.let{return Viet.format(raw,it)}
   if(idx("level")==1 || !enabled("spell") || InputPolicy.protectedName(raw,previous))return shown
   if(personal && !lex.known(shown))Personal.fix(shown,true)?.let{return Viet.format(shown,it)}
   (fixes[shown.lowercase()]?:fixes[raw.lowercase()])?.let{return Viet.format(raw,it)}
-  return repaired()?:shown
+  val local=repaired()?:shown
+  val x=xtCandidate?:return local
+  if(ask?.shown!=shown || ask?.raw!=raw || !enabled("xtCorrect") || !enabled("alm3") ||
+   noLearn || address || direct || secureField || lex.known(shown) || lex.supplemental(shown) ||
+   !lex.known(x) || settled(x) || uses(previous,shown))return local
+  val result=InputPolicy.xtVote(shown,local,x)
+  if(result==shown && !local.equals(shown,true) && !x.equals(shown,true))onConflict(Viet.format(shown,x))
+  return result
  }
  private fun ratio()=if(idx("level")==2)100.0 else 600.0
  private fun repaired():String?{
@@ -750,7 +785,23 @@ class Board:InputMethodService(){
    adapt.edit().putInt(key,(adapt.getInt(key,0)+1).coerceAtMost(12)).apply()
   }
  }
- private fun learn(word:String){
+ private var xtPending:Runnable?=null
+ private fun cancelLesson(){xtPending?.let{timer.removeCallbacks(it)};xtPending=null}
+ private fun xtProfile()=if(!personal || secureField || address || !enabled("alm3") || !enabled("xtLearn"))0 else if(wide)2 else 1
+ private fun queueLesson(word:String){
+  val profile=xtProfile()
+  if(profile==0 || word.length !in 2..20 || !word.all(Char::isLetter) || settled(word) || lex.foreign(word) && !lex.known(word))return
+  val ctx=previous.takeIf{it.length in 1..20 && it.all(Char::isLetter)}?.lowercase()?.plus(" ").orEmpty()
+  val newWord=!lex.known(word) && !lex.supplemental(word)
+  if(!newWord && ctx.isEmpty())return
+  val epoch=Dlm.epoch(this)
+  xtPending?.let{timer.removeCallbacks(it);it.run()}
+  xtPending=Runnable{
+   xtPending=null
+   if(profile==xtProfile())alm.learn(profile,epoch,ctx,word.lowercase(),newWord)
+  }.also{timer.postDelayed(it,1200)}
+ }
+ private fun learn(word:String,allowXT:Boolean=true){
   if(!personal || direct)return
   // Ô tìm kiếm và thanh địa chỉ: chỉ học từ tiếng Việt, bỏ qua tên miền hay tên đăng nhập.
   if(quiet && !lex.known(word))return
@@ -763,6 +814,7 @@ class Board:InputMethodService(){
    val language=when{lex.foreign(word) && !lex.known(word)->1;lex.known(word) && !lex.foreign(word)->-1;else->0}
    if(language!=0)adapt.edit().putInt("en"+kind,(adapt.getInt("en"+kind,0)+language).coerceIn(-12,12)).apply()
   }
+  if(allowXT)queueLesson(word)
   Personal.learn(before,word,kind,model,lex::known)
   trail.add(before,word)
  }
@@ -791,7 +843,8 @@ class Board:InputMethodService(){
    false
   }finally{conn.endBatchEdit()}
  }
- private fun end(sep:String="",choice:String?=null){
+ private data class Resolution(val word:String,val phrase:Pair<String,String>?,val macro:String?,val domain:Boolean,val site:Boolean,val alternative:String?)
+ private fun resolve(sep:String,choice:String?):Resolution{
   val original=shown
   val typed=raw.isNotEmpty()
   // Trong thanh địa chỉ, chữ liền trước dấu chấm hay gạch chéo là tên miền nên giữ nguyên phím đã gõ.
@@ -799,7 +852,8 @@ class Board:InputMethodService(){
   // Chữ liền trước @ là tên hộp thư, chữ trong shopee.vn là tên miền: giữ nguyên phím đã gõ. Chữ dính số thì không tự sửa.
   val site=choice==null && typed && !address && field!=null && (sep=="@" || Address.site(lead+raw,Address.Field.TEXT))
   val held=site || choice==null && typed && field!=null && sep.length==1 && sep[0].isDigit()
-  var word=choice?:if(domain || site)raw else if(held)shown else if(raw.isEmpty() || sep.isEmpty())shown else fixed()
+  var alternative:String?=null
+  var word=choice?:if(domain || site)raw else if(held)shown else if(raw.isEmpty() || sep.isEmpty())shown else fixed{alternative=it}
   val allowMacro=choice==null && typed && sep==" " && !held && !address && !quiet && !secureField &&
    !direct && !literal && !noLearn && enabled("short") && !settled(shown)
   val macro=if(raw.length>=4)BerryRules.expand(raw,shown,shortcuts,allowMacro,{java.time.LocalDateTime.now()}){
@@ -808,8 +862,9 @@ class Board:InputMethodService(){
   if(macro!=null)word=macro
   val auto=choice==null && !held && !literal && !englishWord && !InputPolicy.protectedName(raw,previous) && typed && sep.isNotEmpty() && !quiet && !direct && !secureField && enabled("spell") && idx("level")!=1
   val known=model
+  if(alternative!=null && macro==null)return Resolution(original,null,null,domain,site,alternative)
   if(auto && word==original && known!=null && !settled(shown)){
-   if(!lex.known(word))split(known)?.let{word=it.first+" "+it.second}
+   if(!lex.known(word)){if(!lex.supplemental(word))split(known)?.let{word=it.first+" "+it.second}}
    else if(!word.equals("củng",true) && Fixes.phrase(previous,word)==null && !uses(previous,word))
     lex.context(word,known,previous,before,ratio())?.let{word=it}
   }
@@ -817,6 +872,17 @@ class Board:InputMethodService(){
   val phrase=if(!auto || settled(previous) || settled(shown) || ' ' in word)null else Fixes.phrase(previous,word)
    ?:known?.takeIf{previous.isNotEmpty() && !settled(previous) && !uses(before,previous) && !uses(previous,word)}
     ?.let{lex.review(previous,word,it,before,ratio())}?.let{it to word}
+  return Resolution(word,phrase,macro,domain,site,null)
+ }
+ private fun end(sep:String="",choice:String?=null,fromFlick:Boolean=false){
+  val original=shown
+  val typed=raw.isNotEmpty()
+  val result=resolve(sep,choice)
+  var word=result.word
+  val phrase=result.phrase
+  val macro=result.macro
+  val domain=result.domain
+  val site=result.site
   val lead=previous
   if(raw.isNotEmpty() && ic?.commitText(word,1)!=true){clear();toolbar();return}
   var wrong=original
@@ -835,12 +901,13 @@ class Board:InputMethodService(){
    else if(slip.length>=3 && !lex.known(slip) && lex.known(word) && !word.startsWith(slip,true) && !slip.startsWith(word,true) && Trail.alike(slip,word))rememberFix(slip,word)
   }
   if(phrase!=null && wrong!=original)previous=phrase.first
+  val skipLesson=englishWord || literal || sep.any(Char::isDigit)
   if(typed)note(if(choice!=null)"[chọn gợi ý]" else sep.replace(" ","␣").ifEmpty{"[chốt]"},word)
   clear()
   if(wrong.isNotEmpty() && wrong!=word && !domain && !site){
    undo=(word+sep) to wrong
    if(choice==null){
-    if(motion)spaces.firstOrNull()?.let{FixBurst.play(root,it,wrong,word,dark)}
+    if(motion && !fromFlick)spaces.firstOrNull()?.let{FixBurst.play(root,it,wrong,word,dark)}
     spaces.firstOrNull()?.let{buzz(it,Haptics.Event.FIX)}
    }
   }
@@ -853,14 +920,77 @@ class Board:InputMethodService(){
    closed=sep[0] in ".!?…\n"
   }
   if(typed && sep==" " && choice!=null)chain(word)
-  else if(typed && macro==null && sep.isNotEmpty() && !domain && !site)learn(last)
+  else if(typed && macro==null && sep.isNotEmpty() && !domain && !site)learn(last,!skipLesson)
   if(sep.isNotEmpty() && !(typed && sep==" " && choice!=null)){if(sep==" " && typed && macro==null)pushWord(last) else resetWords()}
   next=!direct && sep==" " && typed
   toolbar()
  }
  /** Nhớ phím vừa bấm cho nút báo lỗi, chỉ trong bộ nhớ và không ghi ở ô kín. */
  private fun note(key:String,result:String=shown){if(enabled("traceOptIn",false) && !secureField && !direct && !noLearn && !quiet)Trace.add(key,result)}
- private fun eraseWords(count:Int){
+ private var dragErase:EraseDrag?=null
+ private var dust:EraseDust?=null
+ private var cursorBox:RectF?=null
+ private var trackingErase=false
+ override fun onUpdateCursorAnchorInfo(info:CursorAnchorInfo?){
+  super.onUpdateCursorAnchorInfo(info)
+  if(!trackingErase || info==null || info.selectionStart!=info.selectionEnd || secureField)return
+  val x=info.insertionMarkerHorizontal
+  val y=info.insertionMarkerTop
+  val bottom=info.insertionMarkerBottom
+  if(!x.isFinite() || !y.isFinite() || !bottom.isFinite() || bottom<=y)return
+  cursorBox=RectF(x,y,x+1,bottom).apply{info.matrix.mapRect(this)}
+ }
+ private fun cancelErase(){
+  trackingErase=false
+  val drag=dragErase;dragErase=null
+  if(drag!=null && drag.conn===ic)drag.cancel()
+  cursorBox=null;dust?.cancel();dust=null
+ }
+ private fun previewErase(n:Int):Int{
+  val conn=ic?:return 0
+  if(dragErase==null && n>0){
+   dragErase=EraseDrag.begin(conn,selection)?:return 0
+   waiting=null;clear();next=false
+  }
+  val drag=dragErase?:return 0
+  if(drag.conn!==conn || !drag.move(n))return 0
+  return InputPolicy.eraseWordsIn(drag.selected)
+ }
+ private fun finishErase(){
+  trackingErase=false
+  val conn=ic?:return
+  val drag=dragErase?:return
+  dragErase=null
+  if(drag.conn!==conn || drag.size==0)return
+  val deleted=drag.selected
+  if(!drag.commit()){drag.cancel();return}
+  cancelLesson()
+  if(!noLearn && !address){
+   val left=conn.getTextBeforeCursor(48,0)?.toString()
+   val right=conn.getTextAfterCursor(24,0)?.toString()
+   if(left!=null && right!=null){
+    removed=Removed(deleted,left,right,android.os.SystemClock.uptimeMillis()+5000)
+    timer.removeCallbacks(expireRemoved);timer.postDelayed(expireRemoved,5000)
+   }
+  }
+  trail.erased=true;erasing=true;touched=true;own=false;resetWords();lastSpace=0
+  if(motion && android.animation.ValueAnimator.areAnimatorsEnabled()){
+   val host=window?.window?.decorView as? ViewGroup
+   if(host!=null){
+    val at=IntArray(2);host.getLocationOnScreen(at)
+    val cursor=cursorBox?.takeIf{it.top>=0 && it.left>0 && it.height() in 1f..dp(120).toFloat() && it.bottom<at[1]+host.height}
+    if(cursor!=null){
+     val ink=android.graphics.Paint().apply{textSize=cursor.height()*.82f}
+     val box=RectF(maxOf(at[0].toFloat(),cursor.left-ink.measureText(deleted.substringAfterLast('\n'))),cursor.top,cursor.left,cursor.bottom)
+     dust?.cancel();dust=EraseDust(host,box,dark,deleted).also{it.play()}
+    }
+   }
+  }
+  cursorBox=null;toolbar()
+ }
+ private fun eraseWords(count:Int,remember:Boolean=false){
+  cancelLesson()
+  removed=null
   val conn=ic?:return
   if(!conn.getSelectedText(0).isNullOrEmpty())return
   val prefix=conn.getTextBeforeCursor(1024,0)?.toString()?:return
@@ -872,11 +1002,20 @@ class Board:InputMethodService(){
    if(!conn.finishComposingText())return
    clear();next=false
    if(conn.getTextBeforeCursor(n,0)?.toString()==prefix.takeLast(n) && conn.deleteSurroundingText(n,0)){
+    if(remember && !noLearn && !secureField && !address){
+     val left=prefix.dropLast(n).takeLast(48)
+     val right=conn.getTextAfterCursor(24,0)?.toString()
+     if(right!=null){
+      removed=Removed(prefix.takeLast(n),left,right,android.os.SystemClock.uptimeMillis()+5000)
+      timer.removeCallbacks(expireRemoved);timer.postDelayed(expireRemoved,5000)
+     }
+    }
     trail.erased=true;resetWords();lastSpace=0
    }
   }finally{conn.endBatchEdit();toolbar()}
  }
  private fun back(){
+  cancelLesson()
   forgetting="";touched=true;erasing=true;own=false
   if(next){next=false;toolbar()}
   val u=undo
@@ -967,14 +1106,16 @@ class Board:InputMethodService(){
   shownShift=shift;shownLock=locked
   shiftKey?.isActivated=shift;shiftKey?.isSelected=locked;shiftKey?.invalidate()
   shiftKey?.setTextColor(if(shift)0xff2581fc.toInt() else if(dark)-1 else 0xff26282c.toInt())
-  // Phím BlackBerry luôn in chữ hoa.
-  val upper=shift || skin.kind==Skin.BERRY
+  val upper=shift
   for(key in letters){
    val label=if(upper)key.tag.toString().uppercase() else key.tag.toString()
    if(!label.contentEquals(key.text))key.text=label
   }
  }
  private fun action(k:String){
+  removed=null
+  val returnToLetters=quickSymbols && symbols && k.length==1 && k !in "⌫↵⇧☺"
+  if(k in listOf("ABC","!#1","grid"))quickSymbols=false
   when(k){
    "⇧"->{val t=android.os.SystemClock.uptimeMillis();locked=!locked && t-lastShift<350;shift=locked || !shift;lastShift=t;updateCase()}
    "⋯"->{more=!more;toolbar()}
@@ -984,6 +1125,7 @@ class Board:InputMethodService(){
     sendKeyChar('\n')
     if(!direct && enabled("caps") && (currentInputEditorInfo?.inputType?:0) and TYPE_TEXT_FLAG_CAP_SENTENCES!=0){shift=true;updateCase()}
    }}
+   "hideBoard"->requestHideSelf(0)
    "123","ABC","!#1"->if(emoji)root.turn(false) else{end();symbols=!symbols;horizontalDigits=false;symbolPage=0;drawBoard()}
    "grid"->{horizontalDigits=!horizontalDigits;symbolPage=0;drawBoard()}
    "1/2","2/2"->{symbolPage=1-symbolPage;drawBoard()}
@@ -1001,6 +1143,7 @@ class Board:InputMethodService(){
    "Space"->type(" ")
    else->type(if(k.length==1 && shift)k.uppercase() else k)
   }
+  if(returnToLetters){symbols=false;quickSymbols=false;drawBoard()}
  }
  private fun open(name:String){
   if(secureField && name!="edit")return
@@ -1059,10 +1202,16 @@ class Board:InputMethodService(){
  private fun enterAction()=(currentInputEditorInfo?.imeOptions?:0).let{if(it and EditorInfo.IME_FLAG_NO_ENTER_ACTION!=0)0 else it and EditorInfo.IME_MASK_ACTION}
  private fun key(l:LinearLayout,k:String,w:Float=1f,tool:Boolean=false,choose:(()->Unit)?=null,hold:(()->Unit)?=null){
   val alpha=k.length==1 && k[0] in 'a'..'z'
-  val special=k in listOf("⇧","⌫","↵","!#1","ABC","1/2","2/2","grid")
+  val special=k in listOf("⇧","⌫","↵","!#1","ABC","1/2","2/2","grid","hideBoard")
   val dismiss=tool && k=="×" && choose!=null
   val icon=when{
    dismiss->"close"
+   skin.kind==Skin.BERRY && k=="hideBoard"->"keyboardMark"
+   skin.kind==Skin.BERRY && k in listOf("1/2","2/2")->"pageMark"
+   skin.kind==Skin.BERRY && !tool && k=="Space"->"spaceMark"
+   skin.kind==Skin.BERRY && k=="↵" && enterAction()==3->"searchMark"
+   skin.kind==Skin.BERRY && tool && k=="☺"->"smileMark"
+   skin.kind==Skin.BERRY && tool && k=="edit"->"abcMark"
    choose!=null->""
    tool && (k in listOf("✓","▣","⚙","⋯") || k.length>2)->k
    k=="↵" && enterAction() in listOf(3,4)->""
@@ -1070,25 +1219,37 @@ class Board:InputMethodService(){
    else->""
   }
   val v=KeyFace(this,icon,dark).apply{
-   label=if(dismiss)"Đóng" else when(k){"grid"->if(horizontalDigits)"Cụm số bên phải" else "Hàng số ngang";"⋯"->"Công cụ khác";"mic"->"Nói để gõ";"edit"->"Chỉnh văn bản";"snip"->"Mẫu câu";"float"->"Bàn phím nổi";"size"->"Chỉnh cỡ bàn phím";"tone"->"Thêm dấu";"flag"->"Báo lỗi gõ";"✓"->"Kiểm tra chính tả";"▣"->"Bộ nhớ tạm";"Space"->"Dấu cách";"⌨"->"Chọn bàn phím";"⚙"->"Cài đặt";"⌫"->"Xóa";"⇧"->"Shift";"↵"->"Enter";"!#1"->"Bàn phím ký hiệu";"ABC"->"Bàn phím chữ";"1/2"->"Trang ký hiệu một";"2/2"->"Trang ký hiệu hai";else->k}
+   label=if(dismiss)"Đóng" else when(k){"hideBoard"->"Ẩn bàn phím";"grid"->if(horizontalDigits)"Cụm số bên phải" else "Hàng số ngang";"⋯"->"Công cụ khác";"mic"->"Nói để gõ";"edit"->"Chỉnh văn bản";"snip"->"Mẫu câu";"float"->"Bàn phím nổi";"size"->"Chỉnh cỡ bàn phím";"tone"->"Thêm dấu";"flag"->"Báo lỗi gõ";"✓"->"Kiểm tra chính tả";"▣"->"Bộ nhớ tạm";"Space"->"Dấu cách";"⌨"->"Chọn bàn phím";"⚙"->"Cài đặt";"⌫"->"Xóa";"⇧"->"Shift";"↵"->"Enter";"!#1"->"Bàn phím ký hiệu";"ABC"->"Bàn phím chữ";"1/2"->"Trang ký hiệu một";"2/2"->"Trang ký hiệu hai";else->k}
+   berry=skin.kind==Skin.BERRY;hideLegend=berry
    glassSpring=if(skin.kind==Skin.GLASS && !skin.eco)skin.spring else -1f
    tag=k;gravity=Gravity.CENTER;isSingleLine=true
    if(k=="grid"){isSingleLine=false;maxLines=2}
-   text=when(k){"grid"->"1 2\n3 4";"Space"->"";"↵"->when(enterAction()){3->"⌕";4->"➤";else->k};else->k}
+   text=if(berry && k=="!#1")"?123" else when(k){"grid"->"1 2\n3 4";"Space"->"";"↵"->when(enterAction()){3->"⌕";4->"➤";else->k};else->k}
    includeFontPadding=false;press=this@Board.press;plain=skin.kind==Skin.SAMSUNG && skin.photo==null
    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,when{
+    berry && !tool && (alpha || symbols && k.length==1)->25f
+    berry && k in listOf("ABC","!#1")->18f
     k=="grid"->10f
     choose!=null->16f
     k in listOf("ABC","!#1","1/2","2/2")->16.5f;tool->21f;k.first().isDigit()->18.5f
     k==","->29f;k=="."->18f;else->21f})
    typeface=Typeface.create(if(skin.kind==Skin.BERRY)"sans-serif-medium" else "sans-serif",Typeface.NORMAL)
-   setTextColor(skin.ink);skin.glow(this)
+   setTextColor(if(berry && tool)0xff9e9e9e.toInt() else skin.ink);skin.glow(this)
    if(choose!=null)ellipsize=android.text.TextUtils.TruncateAt.END
+   if(berry && quickSymbols && !split && bare && !enabled("sideDigits",false)){
+    val alphabet="QWERTYUIOPASDFGHJKLZXCVBNM"
+    val i=if(symbolPage==0)"#123()_-+@*456/:;'\"789?!,.".indexOf(k) else "~`{}[]<>^%=÷±•\\|&“”«»™¿¡¦".indexOf(k)
+    if(i in alphabet.indices && k.length==1)alternate=alphabet[i].toString()
+   }
+   if(berry && !tool){
+    if(k=="1/2" || k=="2/2")isActivated=k=="2/2"
+    if(k=="," && enabled("tools"))cornerMark=true
+   }
    if(!tool){
     // Ô mật khẩu: viền xanh mờ để biết đang ở chế độ kín, không học và không gợi ý.
     background=skin.Key(this,special,secureField,px(if(split)12 else 8).toFloat()*skin.gapX,px(17).toFloat()*skin.gapY,px(16).toFloat())
     if(alpha && skin.kind==Skin.BERRY)legend=Skin.alt[k[0]].orEmpty()
-    setPadding(0,if(legend.isEmpty())0 else dp(9),0,0)
+    setPadding(0,if(berry || legend.isEmpty())0 else dp(9),0,0)
     // Không có hàng số thì giữ phím q tới p để gõ số. BlackBerry đã in sẵn ký hiệu riêng.
     if(alpha && bare && legend.isEmpty()){legend=InputPolicy.digit(k[0]);aside=true;if(legend.isNotEmpty())label="$k, giữ để gõ số $legend"}
    }
@@ -1152,6 +1313,10 @@ class Board:InputMethodService(){
      flick.start(event.rawX,event.rawY,event.eventTime)
      target=if(letter)aimed(v,event.x,event.y) else k
      tap=if(letter && !direct && !secureField && !options.vni)fits(v,event.x,event.y,event.eventTime) else null
+     if(k=="⌫" && languageAllowed && !secureField){
+      cancelErase();trackingErase=true
+      if(motion)ic?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)
+     }
      swiping=false;repeating=false;moved=false;v.isPressed=true;v.touchFeedback(true,motion)
      if(motion && skin.kind==Skin.GLASS && !tool && !secureField && press!=PressLayer.OFF && press!=PressLayer.GLOW)fx?.play(PressLayer.GLOW,v,event.x,event.y,"")
      if(motion && !tool)fx?.play(if(secureField && press==PressLayer.BUBBLE)PressLayer.GLOW else press,v,event.x,event.y,if(k.length==1 && k !in "⌫⇧↵")v.text.toString() else "",true)
@@ -1197,15 +1362,16 @@ class Board:InputMethodService(){
        moved=true;anchor=event.rawX;vertical=event.rawY
       }
      }
-     if(k=="⌫" && dx<= -dp(36) && !direct && !secureField && !repeating){
+     if(k=="⌫" && dx<= -dp(36) && languageAllowed && !secureField && !repeating){
       v.removeCallbacks(repeat)
       swiping=true;moved=true
      }
      if(swiping){
       val now=eraseCount(startX-event.rawX)
       if(now!=steps){
+       val confirmed=previewErase(now)
        steps=now;buzz(v,Haptics.Event.STEP)
-       if(motion)fx?.tell(v,if(now>0)"Xóa $now từ" else "Thả để hủy")
+       fx?.tell(v,if(confirmed>0)"Xóa $confirmed từ" else "Thả để hủy")
       }
      }
     }
@@ -1220,15 +1386,41 @@ class Board:InputMethodService(){
      if(!moved)waiting=null
      flick.move(event.rawX,event.rawY,event.eventTime)
      val offered=offered()
+     if(done && !moved && berrySwipe && bare && k=="." && !tool && !secureField && !symbols && !emoji && !numeric &&
+        BerryRules.swipe(flick.dx/resources.displayMetrics.density,-flick.rise/resources.displayMetrics.density)==BerryRules.Swipe.DELETE){
+      root.turn(true);return@setOnTouchListener true
+     }
+     if(done && !moved && berrySwipe && !tool && languageAllowed && !secureField && !numeric && !emoji &&
+      (letter || symbols && k.length==1 && k !in "⌫↵⇧") && event.eventTime-startTime<650){
+      val d=resources.displayMetrics.density
+      val swipe=BerryRules.swipe(flick.dx/d,-flick.rise/d)
+      if(skin.kind==Skin.BERRY && event.eventTime-startTime>=380 && enabled("berryPanels",false) &&
+         (swipe==BerryRules.Swipe.DELETE || swipe==BerryRules.Swipe.RESTORE)){
+       hints?.release(v,false,0f)
+       if(swipe==BerryRules.Swipe.RESTORE)open("snip")
+       else{end();symbols=true;symbolPage=0;quickSymbols=true;drawBoard()}
+       return@setOnTouchListener true
+      }
+      if(swipe!=BerryRules.Swipe.TAP){
+       hints?.release(v,false,0f)
+       when(swipe){
+        BerryRules.Swipe.DELETE->eraseWords(1,true)
+        BerryRules.Swipe.RESTORE->restoreWord()
+        BerryRules.Swipe.SYMBOLS->changeSymbols()
+        else->Unit
+       }
+       return@setOnTouchListener true
+      }
+     }
      val chosen=done && !moved && offered.isNotEmpty() && flick.picks() && !direct && !secureField
      hints?.release(v,chosen,if(chosen)flick.speed else 0f)
-     if(done && k=="⌫" && !direct && !secureField && !repeating && startX-event.rawX>=dp(36)){swiping=true;moved=true}
-     if(done && swiping){
-      val count=eraseCount(startX-event.rawX)
-      if(count>0)eraseWords(count)
+     if(done && k=="⌫" && languageAllowed && !secureField && !repeating && startX-event.rawX>=dp(36)){swiping=true;moved=true}
+     if(k=="⌫"){
+      if(done && swiping && startX-event.rawX>=dp(36))finishErase()
+      else cancelErase()
      }
      if(done && !moved){
-      if(chosen){pick(offered)} else v.performClick()
+      if(chosen){if(k=="Space"){end(" ",choice=resolve(" ",null).alternative?.takeIf{it==offered},fromFlick=true);lastSpace=0;if(!locked){shift=false;updateCase()}} else pick(offered)} else v.performClick()
      }}
    };true
   }
@@ -1305,6 +1497,12 @@ class Board:InputMethodService(){
  }
  /** Câu hỏi mới nhất, và gợi ý đang hiện trên phím. Khác nhau nghĩa là luồng nền còn đang tính. */
  private var ask:Ask?=null
+ private val alm=AlmClient(this)
+ private var additional:List<String> = emptyList()
+ private var xtCandidate:String?=null
+ private fun resetAlm(){xtCandidate=null;alm.cancel();additional=emptyList();ask=null;tips=null}
+ private fun withAlm(t:Tips)=if(additional.isEmpty())t else AlmRank.merge(t,additional)
+
  private var tips:Tips?=null
  private val fresh get()=ask!=null && tips?.ask===ask
  private val brain by lazy{Suggest(lex,english,Personal)}
@@ -1318,7 +1516,19 @@ class Board:InputMethodService(){
   val predict=!direct && !secureField && !emoji && !symbols && enabled("spell")
   val now=question(model,predict)
   if(now==ask){if(fresh)tips?.let(::lay);return}
+  xtCandidate=null
   ask=now
+  additional=emptyList()
+  alm.cancel()
+  if(!now.empty && !noLearn && !address && !quiet && !englishWord && !literal && enabled("alm3")){
+   alm.request(now,xtProfile()){results,candidate->
+    if(ask===now && results.isNotEmpty() && waiting==null && !secureField && !noLearn){
+     xtCandidate=candidate
+     additional=results
+     if(fresh)tips?.let{lay(withAlm(it))}
+    }
+   }
+  }
   if(now.empty){queued.set(null);lay(Tips(now));return}
   if(place>0 || inlineViews.isNotEmpty())showClips()
   if(queued.getAndSet(now)==null)thinker.execute{
@@ -1327,7 +1537,7 @@ class Board:InputMethodService(){
     val a=queued.getAndSet(null) ?: break
     val got=runCatching{brain.run(a)}.onFailure{android.util.Log.w("Zenboard","Không thể tính gợi ý",it)}.getOrNull()?:continue
     // Người dùng đã gõ tiếp thì bỏ, kết quả mới đang tới.
-    back.post{if(ask===a)lay(got)}
+    back.post{if(ask===a)lay(withAlm(got))}
    }
   }
  }
@@ -1341,8 +1551,15 @@ class Board:InputMethodService(){
    // Trên phím chỉ nối thành cụm khi còn chỗ.
    v.prediction=if(place==1)"" else if(phrase!=word && hints?.fits(v,phrase,spare)==true)phrase else word
   }
-  for(v in spaces)v.prediction=if(place==1)"" else t.correction.orEmpty()
-  words=t.words.map{(w,main)->Clip(w,w,Clip.Kind.WORD,if(main)1L else 0L)}
+  var alternative:String?=null
+  val preview=if(t.ask.empty || raw.isEmpty() || direct || secureField || !fresh)"" else {
+   val result=resolve(" ",null)
+   alternative=result.alternative
+   val after=result.alternative?:result.phrase?.second?:result.word
+   after.takeIf{it!=shown && it.length<=24}.orEmpty()
+  }
+  for(v in spaces)v.prediction=if(place==1)"" else preview
+  words=(listOfNotNull(alternative?.let{it to false})+t.words).distinctBy{it.first.lowercase()}.map{(w,main)->Clip(w,w,Clip.Kind.WORD,if(main)1L else 0L)}
   // Gọi sau mỗi phím nên chỉ vẽ lại thanh khi nó phụ thuộc vào chữ đang gõ.
   if(place>0 || inlineViews.isNotEmpty())showClips()
   hints?.show(buildList{
@@ -1582,6 +1799,11 @@ class Board:InputMethodService(){
   // Ô còn trống mà trình quản lý mật khẩu có gợi ý thì nhường chỗ cho nó.
   val smiling=!manualTools && offering && !(inline && near.isNullOrBlank() && faces.isEmpty() && total.isEmpty() && forgetting.isEmpty())
   if(manualTools || inline || smiling)closing?.clear()
+  if(!manualTools && !inline && !smiling && enabled("tools") && skin.kind==Skin.BERRY && enabled("berryShelf") && !secureField && !numeric && !emoji && panel.isEmpty() && place==0 && clips.shown.isEmpty()){
+   bar.visibility=View.VISIBLE
+   for(k in listOf("snip","☺","⚙","edit","▣"))key(bar,k,tool=true)
+   return
+  }
   bar.visibility=if(manualTools || inline || smiling)View.VISIBLE else View.GONE
   if(!manualTools && !inline && !smiling)return
   if(smiling && faces.isEmpty()){
@@ -1701,9 +1923,13 @@ class Board:InputMethodService(){
   split=!numeric && wide && side==Fold.SPLIT
   val snug=!wide && side==Fold.SNUG
   skin=currentSkin()
+  berrySwipe=enabled("berrySwipe")
+  if(!symbols || !berrySwipe)quickSymbols=false
+  bar.layoutParams=bar.layoutParams.apply{height=dp(if(skin.kind==Skin.BERRY)40 else 46)}
   if(skin.eco){motion=false;root.motion=false;hints?.clear(false)}
   dark=skin.dark;hints?.berry=skin.kind==Skin.BERRY;hints?.split=split;hints?.dark=dark;hints?.shadow=skin.kind==Skin.BERRY || skin.photo!=null || skin.kind==Skin.GLASS;fx?.dark=dark;fx?.clear()
   bars(dark)
+  root.berryFloor=skin.kind==Skin.BERRY && !floating && skin.photo==null
   root.ground=skin.ground;root.paper=skin.paper
   if(skin.paper!=null)root.background=skin.paper else root.setBackgroundColor(root.ground)
   val lean=InputPolicy.lean(wide,floating,side,idx("oneHand"))
@@ -1713,8 +1939,8 @@ class Board:InputMethodService(){
   val inset=dp(cfg.screenWidthDp*kotlin.math.abs(lean)/100)
   if(pulled!=null && !split){val w=root.width.takeIf{it>0}?:dp(cfg.screenWidthDp);root.setPadding(sides[0]*w/Sizes.FULL,0,(Sizes.FULL-sides[1])*w/Sizes.FULL,0)}
   else root.setPadding(if(lean>0)inset else 0,0,if(lean<0)inset else 0,0)
-  val base=if(wide)153 else 149
-  val usual=minOf(px(base)-(if(snug)dp(3) else 0)+dp(listOf(0,-7,7)[idx(if(wide)"wide" else "small")]),dp(maxOf(34,cfg.screenHeightDp/10)))
+  val base=if(skin.kind==Skin.BERRY)154 else if(wide)153 else 149
+  val usual=minOf(px(base)-(if(snug && skin.kind!=Skin.BERRY)dp(3) else 0)+dp(listOf(0,-7,7)[idx(if(wide)"wide" else "small")]),dp(maxOf(34,cfg.screenHeightDp/10)))
   val saved=p.getInt(sizeKey(Sizes.ROW+screen),p.getInt(Sizes.ROW+screen,0))
   val height=if(saved<=0)usual else (saved*resources.displayMetrics.density/10).let{Math.round(it)}.coerceIn(dp(Sizes.lowest(cfg.screenHeightDp)),dp(Sizes.highest(cfg.screenHeightDp)))
   rowSize=height
@@ -1743,7 +1969,7 @@ class Board:InputMethodService(){
   bar.setPadding(root.paddingLeft,0,root.paddingRight,0)
   styleBar()
   root.addView(Space(this),LinearLayout.LayoutParams(-1,px(if(wide)7 else 4)))
-  bare=!numeric && InputPolicy.noDigits(enabled("hideDigits",false),options.vni)
+  bare=!numeric && InputPolicy.noDigits(if(skin.kind==Skin.BERRY)!enabled("berryDigits",false) else enabled("hideDigits",false),options.vni)
   // Trên phím chữ phải vuốt dài hơn, để chạm trượt tay không mở nhầm emoji.
   root.reach=if(bare && !symbols && !emoji)30 else 18
   // Trang ký hiệu vẫn có hàng số. Các hàng thấp bớt để bàn phím không cao lên so với trang chữ.
@@ -1756,7 +1982,7 @@ class Board:InputMethodService(){
    val l=LinearLayout(this)
 
    root.addView(l,LinearLayout.LayoutParams(-1,h))
-   val outside=if(split)101f else 15f
+   val outside=if(split)101f else if(skin.kind==Skin.BERRY)0f else 15f
    val unit=if(split)127.4f else 105f
    val made=Line(l,h-height);lines.add(made)
    var right=false
@@ -1781,7 +2007,7 @@ class Board:InputMethodService(){
    val rightScale=if(split && pivot>=0)scale(pivot+1,tokens.size) else leftScale
    for((index,token) in tokens.withIndex()){
     when(token){
-     "|"->if(split){gap((if(!sidePad && pattern.contains("Space"))382f else 490f)*listOf(1f,.55f,1.45f)[idx("gap")]);made.voids.add(last());right=true}
+     "|"->if(split){gap((if(!sidePad && pattern.contains("Space"))382f else 490f)*listOf(1f,.55f,1.45f)[idx("gap")]);last().tag="splitGap";made.voids.add(last());right=true}
      "/"->{gap(unit/2);made.cells.add(Triple(last(),right,.5f))}
      "~"->gap(unit*.15f)
      else->{
@@ -1815,21 +2041,48 @@ class Board:InputMethodService(){
    toolbar();return
   }
   val first=root.childCount
+  if(skin.kind==Skin.BERRY && symbols && !split && !sideNumbers && bare){
+   if(!quickSymbols){
+    if(symbolPage==0){
+     line("1 2 3 4 5 6 7 8 9 0",height)
+     line("= - + * /key : ; ' \"",height)
+     line("1/2:=1.5 # ( ) ? ! @ $ ⌫:=1.5",height)
+    }else{
+     line("~key ` { } [ ] < > ^ %",height)
+     line("_ ÷ ± • \\ |key & “ ”",height)
+     line("2/2:=1.5 « » ™ ¿ ¡ ¦ $ ⌫:=1.5",height)
+    }
+    line("ABC:=1.5 , Space:=5 . ↵:=1.5",height)
+    toolbar();return
+   }
+   if(symbolPage==0){
+    line("# 1 2 3 ( ) _ - + @",height)
+    line("* 4 5 6 /key : ; ' \" ⌫:=1.33",height)
+    line("1/2 7 8 9 ? ! , . $ ↵",height)
+   }else{
+    line("~key ` { } [ ] < > ^ %",height)
+    line("= ÷ ± • \\ |key & “ ” ⌫:=1.33",height)
+    line("2/2 « » ™ ¿ ¡ ¦ § $ ↵",height)
+   }
+   line("ABC:=2 0 Space:=4 . hideBoard:=2",height)
+   toolbar();return
+  }
   if(!bare)line("1 2 3 4 5 | 6 7 8 9 0",height-px(20)) else if(symbols)line("1 2 3 4 5 | 6 7 8 9 0")
   when{
    symbols && symbolPage==0->{line("+ × ÷ = /key | _ < > [ ]");line("! @ # $ % | ^ & * ( )");line("1/2:=1.5 - ' \" : | ; , ? ⌫:=1.5")}
    symbols->{line("` ~key \\ |key { | } € £ ¥ ₫");line("° • ○ ● □ | ■ ♡ ☆ § ©");line("2/2:=1.5 – — … « | » ¡ ¿ ⌫:=1.5")}
    else->{
     line("q w e r t | y u i o p")
-    line("/ a s d f g | h j k l /")
+    line(if(skin.kind==Skin.BERRY && !split)"a s d f g | h j k l" else "/ a s d f g | h j k l /")
     line(when{
      split && enabled("doubleB",false)->"⇧:=1.5 z x c v b | b n m ⌫:=1.5"
      split->"⇧:=1.5 z x c v | b n m ⌫:=1.5"
+     skin.kind==Skin.BERRY->"⇧:=1.5 z x c v b n m ⌫:=1.5"
      else->"⇧:=1.35 ~ z x c v b n m ~ ⌫:=1.35"
     })
    }
   }
-  numberRow=root.getChildAt(first)
+  numberRow=if(berrySwipe && bare)null else root.getChildAt(first)
   val mode=if(symbols)"ABC" else "!#1"
   if(sideNumbers)line(if(split)"ABC , grid Space:=2.5 | Space:=3 . ↵:=1.5" else "ABC:=1.5 , grid Space:=4 . ↵:=1.5")
   else line(if(split)"$mode , Space:=3.5 | Space:=3 . ↵:=1.5" else "$mode:=1.5 , Space:=5 . ↵:=1.5")

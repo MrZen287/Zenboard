@@ -11,6 +11,7 @@
 <activity android:name=".ClipManager" android:exported="false" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"/>
 <activity android:name=".AskMic" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
 <provider android:name=".ClipImages" android:authorities="${applicationId}.images" android:exported="false" android:grantUriPermissions="true"/>
+<service android:name=".AlmService" android:exported="false" android:process=":alm"/>
 <service android:name=".Board" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
 <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
 <meta-data android:name="android.view.im" android:resource="@xml/ime"/>

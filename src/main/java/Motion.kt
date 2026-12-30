@@ -91,42 +91,25 @@ class Flick(private val u:Float){
  }
 }
 
-/**
- * Hình của một từ, vẽ sẵn một lần khi bắt đầu vuốt. Phóng to, đổi màu, làm mờ đều chỉ là dán lại ảnh này,
- * không phải dựng nét chữ và bóng mới cho từng khung hình.
- */
-internal class Sprite(word:String,val size:Float,private val u:Float){
- private val pad=9*u
- val wide:Float
- val tall=size*1.5f
- private val ink:Bitmap
- private val edge:Bitmap
- private val shade:Bitmap
- private val box=RectF()
- private val brush=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
- init{
-  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);textSize=size*DETAIL;textAlign=Paint.Align.CENTER}
-  wide=p.measureText(word)/DETAIL
-  val w=ceil((wide+2*pad)*DETAIL).toInt().coerceIn(1,2400);val h=ceil((tall+2*pad)*DETAIL).toInt().coerceAtLeast(1)
-  val y=h/2f-(p.ascent()+p.descent())/2
-  fun layer(k:Int)=Bitmap.createBitmap(max(1,w/k),max(1,h/k),Bitmap.Config.ALPHA_8).also{b->val c=Canvas(b);c.scale(1f/k,1f/k);c.drawText(word,w/2f,y,p)}
-  ink=layer(1)
-  p.style=Paint.Style.STROKE;p.strokeJoin=Paint.Join.ROUND;p.strokeWidth=5*u*DETAIL
-  edge=layer(1)
-  // Bóng vốn mờ nên vẽ ở cỡ một phần ba.
-  p.maskFilter=BlurMaskFilter(4.5f*u*DETAIL,BlurMaskFilter.Blur.NORMAL)
-  shade=layer(3)
-  box.set(-w/2f/DETAIL,-h/2f/DETAIL,w/2f/DETAIL,h/2f/DETAIL)
+/** Vẽ chữ trực tiếp để không cấp phát bitmap và làm mờ CPU lúc bắt đầu kéo. */
+internal class Sprite(private val word:String,val size:Float,private val u:Float){
+ private val ink=Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply{
+  typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+  textSize=size;textAlign=Paint.Align.CENTER
  }
- /** Vẽ quanh gốc tọa độ. [rim] và [drop] là độ rõ của viền và bóng, từ 0 tới 1. */
+ val wide=ink.measureText(word)
+ private val baseline=-(ink.ascent()+ink.descent())*.5f
+ private val edge=Paint(ink).apply{style=Paint.Style.STROKE;strokeJoin=Paint.Join.ROUND;strokeWidth=2.2f*u}
  fun draw(c:Canvas,color:Int,alpha:Float,dark:Boolean,rim:Float,drop:Float){
   if(alpha<=.004f)return
-  if(drop>0f){
-   brush.color=Color.BLACK;brush.alpha=((if(dark)170 else 80)*alpha*drop).toInt()
-   c.save();c.translate(0f,3*u*drop);c.drawBitmap(shade,null,box,brush);c.restore()
+  val a=alpha.coerceIn(0f,1f)
+  if(rim>0f){
+   edge.color=if(dark)0xff101012.toInt() else 0xfff7f8fb.toInt()
+   edge.alpha=(220*a*rim).toInt()
+   c.drawText(word,0f,baseline,edge)
   }
-  if(rim>0f){brush.color=if(dark)0xff101012.toInt() else 0xfff7f8fb.toInt();brush.alpha=(255*alpha*rim).toInt();c.drawBitmap(edge,null,box,brush)}
-  brush.color=color;brush.alpha=(255*alpha).toInt();c.drawBitmap(ink,null,box,brush)
+  ink.color=color;ink.alpha=(255*a).toInt()
+  if(drop>.03f)ink.setShadowLayer(2*u,0f,u,Color.argb((100*a*drop).toInt(),0,0,0)) else ink.clearShadowLayer()
+  c.drawText(word,0f,baseline,ink)
  }
- private companion object{const val DETAIL=1.6f}
 }

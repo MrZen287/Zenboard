@@ -31,7 +31,7 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
    dots.addView(View(look.ctx))
    val col=LinearLayout(look.ctx).apply{orientation=LinearLayout.VERTICAL}
    col.addView(look.label(l.title,18f,look.ink,true).apply{isAccessibilityHeading=true;setPadding(look.dp(4),0,0,look.dp(6))})
-   rows.add(l.lines.mapIndexed{i,s->look.label(if(s==SWIPE && stage.bare)"Vuốt hàng phím trên cùng sang trái để mở bảng emoji" else s,15.5f).apply{
+   rows.add(l.lines.mapIndexed{i,s->look.label(if(s==SWIPE && stage.bare && stage.edge==".")"Vuốt trái từ dấu chấm để mở bảng emoji" else if(s==SWIPE && stage.bare)"Vuốt hàng phím trên cùng sang trái để mở bảng emoji" else s,15.5f).apply{
     gravity=Gravity.CENTER_VERTICAL;minHeight=look.dp(48);setLineSpacing(0f,1.08f);setPadding(look.dp(14),look.dp(7),look.dp(12),look.dp(7))
     accessibilityDelegate=Look.role("android.widget.Button");setOnClickListener{stage.jump(i)}
     col.addView(this,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=look.dp(4)})
@@ -186,9 +186,9 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
  private val u=resources.displayMetrics.density
  private val skin=Skin.of(look.ctx)
  /** Người dùng đã ẩn hàng số: bàn phím mẫu cũng bỏ hàng đó, các hàng còn lại cao lên để sân diễn giữ nguyên cỡ. */
- val bare=look.ctx.prefs().let{InputPolicy.noDigits(it.getBoolean("hideDigits",false),it.getInt("input",0)==1)}
+ val bare=look.ctx.prefs().let{InputPolicy.noDigits(if(skin.kind==Skin.BERRY)!it.getBoolean("berryDigits",false) else it.getBoolean("hideDigits",false),it.getInt("input",0)==1)}
  /** Phím đặt tay để vuốt mở emoji. */
- val edge=if(bare)"i" else "8"
+ val edge=if(!bare)"8" else if(look.ctx.prefs().getBoolean("berrySwipe",true))"." else "i"
  private val board=if(bare)MiniBoard(look.ctx,ROW*5/4,MiniBoard.FULL) else MiniBoard(look.ctx,ROW,listOf("1 2 3 4 5 6 7 8 9 0")+MiniBoard.FULL)
  private val strip=LinearLayout(look.ctx).apply{setBackgroundColor(skin.shelf)}
  private val floor=FrameLayout(look.ctx)
