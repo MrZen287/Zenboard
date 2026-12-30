@@ -39,7 +39,7 @@ object CoachPlan{
   Drill(Act.LETTERS,"Về lại bàn phím","Vuốt sang phải ở bất kỳ đâu","",170f),
   Drill(Act.CLIPS,"Gọi thanh dán","Vuốt lên từ hàng số, kéo xuống để ẩn","",0f,-60f),
   Drill(Act.PASTE,"Chạm để dán","Đoạn vừa sao chép nằm trên thanh này",""),
-  Drill(Act.CALL,"Gọi điện, soạn mail từ thanh dán","Chạm nút tròn bên trái số điện thoại hay email",""),
+  Drill(Act.CALL,"Gọi điện, soạn mail từ thanh dán","Chạm nút tròn trước số hoặc email",""),
   Drill(Act.MATH,"Làm toán ngay khi gõ","Gõ số 4 rồi chạm kết quả vừa hiện ra","25*")
  )
  /** Chỉ dạy những gì đang bật. [swipe] là vuốt trên phím chữ, [hints] là gợi ý hiện trên phím, [bare] là bàn phím không có hàng số. */
@@ -68,6 +68,9 @@ internal class Coach(private val stage:ViewGroup,private val dark:Boolean,privat
  private var over=false
  private var since=0L
  private var lost=0L
+ private var won=0L
+ private val last=PointF()
+ private val tip=Fingertip(u,accent,dark)
  private val title=TextView(ctx).apply{textSize=17f;setTextColor(ink);typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
  private val note=TextView(ctx).apply{textSize=14f;setTextColor(soft);maxLines=2}
  private val dots=object:View(ctx){
@@ -85,8 +88,23 @@ internal class Coach(private val stage:ViewGroup,private val dark:Boolean,privat
   override fun onDraw(c:Canvas)=drawClose(c,p,width/2f,height/2f,15*u,dark,if(isPressed)1f else 0f)
   override fun drawableStateChanged(){super.drawableStateChanged();invalidate()}
  }.apply{isClickable=true;contentDescription="Bỏ qua hẳn hướng dẫn";setOnClickListener{finish(false)}}
+ /** Số thứ tự của bước, thành dấu ✓ khi làm đúng. */
+ private val count=TextView(ctx).apply{
+  textSize=17f;gravity=Gravity.CENTER;includeFontPadding=false;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);setTextColor(if(dark)0xff06201c.toInt() else -1)
+  background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(Skin.blend(accent,-1,.28f),accent)).apply{cornerRadius=13*u}
+  importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+ }
+ /** Chữ của bước mới trượt nhẹ vào từ bên phải. */
+ private fun enterCard(){
+  if(!animate)return
+  for((n,v) in listOf(count,title,note).withIndex()){
+   v.animate().cancel();v.alpha=0f;v.translationX=18*u;v.scaleX=1f;v.scaleY=1f
+   v.animate().alpha(1f).translationX(0f).setStartDelay(n*45L).setDuration(260).setInterpolator(Look.EASE).start()
+  }
+ }
  private val card=LinearLayout(ctx).apply{
   gravity=Gravity.CENTER_VERTICAL;setPadding((16*u).toInt(),(10*u).toInt(),(4*u).toInt(),(10*u).toInt())
+  addView(count,LinearLayout.LayoutParams((38*u).toInt(),(38*u).toInt()).apply{marginEnd=(13*u).toInt()})
   addView(LinearLayout(ctx).apply{
    orientation=LinearLayout.VERTICAL
    addView(dots,LinearLayout.LayoutParams(-1,(4*u).toInt()).apply{bottomMargin=(8*u).toInt()})
@@ -99,12 +117,17 @@ internal class Coach(private val stage:ViewGroup,private val dark:Boolean,privat
   isClickable=true
   addView(card,FrameLayout.LayoutParams(min(ctx.resources.displayMetrics.widthPixels-(16*u).toInt(),(560*u).toInt()),-1,Gravity.CENTER_HORIZONTAL).apply{topMargin=(6*u).toInt();bottomMargin=(6*u).toInt()})
  }
- val tall=(96*u).toInt()
+ val tall=(108*u).toInt()
  private val layer=object:View(ctx){
   private val p=Paint(Paint.ANTI_ALIAS_FLAG)
   override fun onDraw(c:Canvas){
-   if(passed || over)return
+   if(over)return
    val now=frameTime()
+   if(passed){
+    val q=(now-won)/9.5e8f
+    if(animate && q<1f){tip.cheer(c,last.x,last.y,q);postInvalidateOnAnimation()}
+    return
+   }
    val t=(now-since)/1e6f
    if(t<0f){postInvalidateDelayed(60);return}
    val at=spot(step)
@@ -122,15 +145,10 @@ internal class Coach(private val stage:ViewGroup,private val dark:Boolean,privat
    if(show>.01f){
     val way=GenieCurve.soft((k-380f)/850f)
     val x=at.x+dx*way;val y=at.y+dy*way
-    val r=(if(dx==0f && dy==0f)24f-7f*GenieCurve.soft((k-380f)/200f)*(1f-GenieCurve.soft((k-700f)/200f)) else 19f)*u
-    if(hypot(x-at.x,y-at.y)>4*u){
-     p.style=Paint.Style.STROKE;p.strokeCap=Paint.Cap.ROUND;p.strokeWidth=22*u
-     p.color=Color.BLACK;p.shader=LinearGradient(at.x,at.y,x,y,accent and 0xffffff,accent and 0xffffff or 0x73000000,Shader.TileMode.CLAMP);p.alpha=(255*show).toInt()
-     c.drawLine(at.x,at.y,x,y,p);p.shader=null
-    }
-    p.style=Paint.Style.FILL;p.color=accent;p.alpha=(120*show).toInt();c.drawCircle(x,y,r,p)
-    p.style=Paint.Style.STROKE;p.strokeWidth=4.5f*u;p.color=-1;p.alpha=(220*show).toInt();c.drawCircle(x,y,r,p)
-    p.strokeWidth=2.2f*u;p.color=accent;p.alpha=(255*show).toInt();c.drawCircle(x,y,r,p)
+    val still=dx==0f && dy==0f
+    val dip=if(still)GenieCurve.soft((k-380f)/200f)*(1f-GenieCurve.soft((k-700f)/200f)) else 0f
+    tip.draw(c,at.x,at.y,x,y,show,if(animate)(k-(if(still)480f else 200f))/420f else -1f,0f,if(still)20f-5f*dip else 17f)
+    last.set(x,y)
    }
    if(animate)postInvalidateOnAnimation() else postInvalidateDelayed(400)
   }
@@ -147,6 +165,7 @@ internal class Coach(private val stage:ViewGroup,private val dark:Boolean,privat
  private fun open(i:Int){
   index=i;passed=false;moved(i)
   title.text=step.title;note.text=step.note;paint(paper);dots.invalidate()
+  count.text="${i+1}";enterCard()
   view.contentDescription="Bước ${i+1} trên ${steps.size}. ${step.title}. ${step.note}"
   since=frameTime()+500_000_000L;lost=0L
   layer.invalidate()
@@ -157,10 +176,11 @@ internal class Coach(private val stage:ViewGroup,private val dark:Boolean,privat
  /** Đã làm một thao tác. Đúng việc của bước này thì khen rồi sang bước sau. */
  fun did(a:Act):Boolean{
   if(over || passed || a!=step.act)return false
-  passed=true
+  passed=true;won=frameTime();if(last.x==0f && last.y==0f)last.set(stage.width/2f,stage.height*.6f)
   title.text=if(index==steps.lastIndex)"Xong rồi, chúc bạn gõ vui" else "Đúng rồi!"
   note.text=if(index==steps.lastIndex)"Xem lại trong Cài đặt, mục Trợ giúp" else "Còn ${steps.size-1-index} thao tác nữa"
-  paint(glad);dots.invalidate();layer.invalidate()
+  paint(glad);dots.invalidate();layer.invalidate();count.text="✓"
+  if(animate){count.animate().cancel();count.alpha=1f;count.translationX=0f;count.scaleX=.6f;count.scaleY=.6f;count.animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(420).setInterpolator(android.view.animation.OvershootInterpolator(3.2f)).start()}
   view.announceForAccessibility(title.text)
   stage.postDelayed(advance,if(index==steps.lastIndex)2200 else 1100)
   return true

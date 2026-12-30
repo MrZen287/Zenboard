@@ -1,5 +1,7 @@
 # BlackBerry Keyboard 4.1904.3.16701 và Zenboard
 
+> Cập nhật 0.9.18: Berry chỉ còn là vẻ ngoài theo ảnh BlackBerry 10. Bố cục, cử chỉ, bảng ký hiệu và thanh công cụ giống các giao diện khác, nên cột Zenboard trong các bảng dưới đây chỉ còn giá trị tham khảo.
+
 > Cập nhật 0.9.6: đã gỡ bỏ bộ dự đoán XT9/ALM3 của Nuance (file .so và mô hình lấy từ APK BlackBerry). Giao diện Berry (bố cục bốn hàng, thanh công cụ và thao tác vuốt) vẫn giữ nguyên; chỉ bỏ máy dự đoán của Nuance, bộ gõ và tự sửa dùng engine riêng của Zenboard. Phần "Phạm vi XT9" bên dưới chỉ còn để tham khảo lịch sử.
 
 

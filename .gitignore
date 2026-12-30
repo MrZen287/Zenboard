@@ -10,3 +10,6 @@ de-xuat-*/
 *.zip
 shots/
 __pycache__/
+too/giong/tinyasr/
+too/giong/target/
+src/debug/jniLibs/

@@ -1,0 +1,23 @@
+[package]
+name = "zengiong"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Mã nguồn tinyasr do dung.sh tải về đúng một commit đã ghim.
+tinyasr = { path = "tinyasr" }
+jni = { version = "0.21", default-features = false }
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+# Không dùng abort: lỗi trong thư viện chỉ làm hỏng câu đang nói, không được làm sập bàn phím.
+panic = "unwind"

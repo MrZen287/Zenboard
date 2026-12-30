@@ -166,12 +166,12 @@ def settings_pages(tag):
     restart(); sh(f"am start -W -n {PKG}/vn.labansung.Settings"); time.sleep(2)
     # Trang chủ dựng dần các hình mẫu; chờ danh sách sẵn sàng thay vì đoán theo giờ cố định.
     for _ in range(12):
-        if any(n.get("text") == "Gõ tiếng Việt" for n in nodes(1)):
+        if any(n.get("text") == "Giao diện" for n in nodes(1)):
             break
         time.sleep(.8)
     shot(f"{tag}-cai-dat")
     # Theo đúng thứ tự trên màn hình, chỉ cần cuộn xuống dần.
-    for i, name in enumerate(("Gõ tiếng Việt", "Sửa lỗi và gợi ý", "Gõ tắt", "Mẫu câu", "Giao diện", "Bố cục", "Thanh công cụ", "Rung và hiệu ứng", "Bộ nhớ tạm và mã", "Sao lưu", "Báo lỗi gõ", "Giới thiệu")):
+    for i, name in enumerate(("Giao diện", "Phím và hiệu ứng", "Âm thanh và rung", "Bố cục và cỡ", "Cử chỉ và thanh công cụ", "Gõ tiếng Việt", "Sửa lỗi và gợi ý", "Gõ tắt", "Mẫu câu", "Nói để gõ", "Bộ nhớ tạm và mã", "Sao lưu", "Báo lỗi gõ", "Giới thiệu")):
         for _ in range(4):
             n = next((n for n in nodes() if n.get("text") == name), None)
             if n is not None:
@@ -550,7 +550,7 @@ def xoa(phan=""):
     ready(6); erase(.16); erase(.16)
     check("xóa tiếp giữa lúc chữ đang tan", text().strip(), lambda t: t.startswith("Hôm") and "đẹp" not in t)
     # Chạm vào đầu ô nhập, ngay dưới lớp hiệu ứng.
-    ready(10); sh("logcat -c"); erase(.16); sh("input tap 110 497"); time.sleep(.5); k.tap("a"); time.sleep(.5); shot("xoa-cham-con-tro")
+    ready(10); sh("logcat -c"); spot = list(map(int, re.findall(r"\d+", field().get("bounds")))); erase(.16); sh(f"input tap {spot[0] + 55} {(spot[1] + spot[3]) // 2}"); time.sleep(.5); k.tap("a"); time.sleep(.5); shot("xoa-cham-con-tro")
     check("chạm con trỏ giữa lúc chữ đang tan", text(), lambda t: not t.startswith("Hôm nay") and "nay" in t)
     check("không bị chặn chạm", [l for l in sh("logcat -d").splitlines() if "ntrusted touch" in l], [])
     sh("settings put global animator_duration_scale 1")
@@ -792,10 +792,10 @@ def hieu_ung(which):
 
 def berry2():
     """Berry kiểu thanh kim loại: hình, chạm mép phím nới rộng, giữ phím ra số."""
-    d = 420 / 160; row = round(154 * d / 2.7125); base = 2520 - int(48 * d) - row // 2; u = 108
+    d = 420 / 160; row = round(159 * d / 2.7125); base = 2520 - int(48 * d) - row // 2; u = 108
     at = lambda r, c: (int(c * u), base - row * (3 - r))
     tap = lambda r, c: (sh("input tap %d %d" % at(r, c)), time.sleep(.15))
-    prefs(skin=1, berryStyle=1); open_field(); sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); time.sleep(.6); shot("b2-gap")
+    prefs(skin=1); open_field(); sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); time.sleep(.6); shot("b2-gap")
     tap(1, .15); tap(1, 9.85); time.sleep(.5)
     check("chạm mép phím A và L", text().lower(), "al")
     sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); time.sleep(.5)
@@ -809,12 +809,33 @@ def berry2():
     tap(3, .7); time.sleep(1); shot("b2-ky-hieu"); tap(3, .7); time.sleep(.6)
     sh("wm size 1968x2184"); time.sleep(3); open_field(); time.sleep(1); shot("b2-mo")
     sh("wm size 1080x2520"); time.sleep(3)
-    prefs(skin=1, berryStyle=1, berryDigits=True, berryShelf=False); open_field(); time.sleep(1); shot("b2-hang-so")
-    prefs(skin=1, berryStyle=1, float=True); open_field(); time.sleep(1); shot("b2-noi")
-    prefs(skin=1, berryStyle=0); open_field(); time.sleep(1); shot("b2-co-dien")
-    prefs(skin=1, berryStyle=1); sh(f"am start -W -n {PKG}/vn.labansung.Settings --es page theme"); time.sleep(3); shot("b2-cai-dat")
+    prefs(skin=1, berryDigits=True); open_field(); time.sleep(1); shot("b2-hang-so")
+    prefs(skin=1, float=True); open_field(); time.sleep(1); shot("b2-noi")
+    prefs(skin=1); sh(f"am start -W -n {PKG}/vn.labansung.Settings --es page theme"); time.sleep(3); shot("b2-cai-dat")
     for i in range(3):
         sh("input swipe 500 1900 500 900 300"); time.sleep(1.2); shot(f"b2-cai-dat-{i + 1}")
+
+
+def cai_dat():
+    """Menu cài đặt mới: mở hết các trang, nghe thử mọi âm phím, đổi giao diện ngay ở trang đầu."""
+    sh("logcat -c"); prefs(skin=2); settings_pages("moi")
+    sh(f"am start -W --activity-clear-task -n {PKG}/vn.labansung.Settings --es page feel"); time.sleep(2)
+    for name in ("Cạch cạch kiểu iPhone", "Đàn piano", "Vịt quạc quạc", "Tiếng rắm", "Gỗ nhẹ"):
+        n = next((n for n in nodes() if n.get("text") == name), None)
+        check(f"thấy âm {name}", n is not None, True)
+        if n is not None:
+            sh("input tap %d %d" % center(n)); time.sleep(1.2)
+    shot("am-phim"); sh("input keyevent 4"); time.sleep(1)
+    for i in range(3):
+        sh(f"am start -W --activity-clear-task -n {PKG}/vn.labansung.Settings --es page keys"); time.sleep(1.5); shot(f"hieu-ung-{i}"); sh("input swipe 500 1900 500 900 300"); time.sleep(.8)
+    sh("cmd uimode night yes"); time.sleep(2); restart(); sh(f"am start -W -n {PKG}/vn.labansung.Settings"); time.sleep(3); shot("dau-toi")
+    sh("cmd uimode night no"); time.sleep(1); sh("wm size 1968x2184"); time.sleep(3); shot("dau-rong")
+    sh("wm size 1080x2520"); time.sleep(2)
+    for kind, name in ((11, "piano"), (13, "ram")):
+        prefs(skin=2, keySounds=True, keySound=kind); open_field(); Keys(1080, 2520, 420).tap("xin chafo "); time.sleep(1)
+        check(f"gõ được khi bật tiếng {name}", "Xin chào" in text(), True)
+    bad = sh("logcat -d -b crash")
+    check("không văng ứng dụng", "vn.labansung" in str(bad), False)
 
 
 def toan():
@@ -829,7 +850,8 @@ def toan():
     # Xóa số 4 thì kết quả cũ phải cất, chạm vào chỗ đó không được chèn gì.
     k.tap("<"); time.sleep(1.5); shot("toan-xoa"); sh(f"input tap 400 {y}"); time.sleep(.8)
     check("xóa bớt số thì không chèn kết quả cũ", text(), lambda t: "100" not in t and "=" not in t)
-    k.clear(); num("2"); num("5"); time.sleep(.3)
+    # Cú chạm vừa rồi rơi vào thẻ Hướng dẫn của trang đầu, mở lại ô gõ cho sạch.
+    prefs(skin=0); open_field(); k.clear(); num("2"); num("5"); time.sleep(.3)
     sh(f"input tap {k.pos['mode'][0]} {k.pos['mode'][1]}"); time.sleep(.8)
     sh(f"input tap {int(15 + 105 * 7.5)} {k.pos['a'][1]}"); time.sleep(.4)
     sh(f"input tap {k.pos['mode'][0]} {k.pos['mode'][1]}"); time.sleep(.8)
@@ -1200,6 +1222,90 @@ def folds():
     sh("wm size 1080x2520")
 
 
+def quay(name, seconds):
+    subprocess.run(["adb", "shell", f"screenrecord --time-limit {seconds} --bit-rate 16000000 /sdcard/{name}.mp4"], timeout=seconds + 60)
+    subprocess.run(["adb", "pull", f"/sdcard/{name}.mp4", f"{OUT}/{name}.mp4"], capture_output=True)
+
+
+def giong_kieu(style):
+    """Quay một kiểu chữ hiện ra khi nói (0 Dòng sáng, 1 Nét sáng, 2 tắt)."""
+    sh(f"pm grant {PKG} android.permission.RECORD_AUDIO")
+    k = Keys(1080, 2520, 420)
+    prefs(caps=True, voiceStyle=style)
+    # Máy ảo vẽ chậm nên kéo hiệu ứng dài gấp 5, mới đủ khung để soi.
+    sh("settings put global animator_duration_scale 5")
+    subprocess.run(["adb", "push", "too/giong/thu.wav", "/data/local/tmp/thu.wav"], capture_output=True)
+    sh(f"chmod 644 /data/local/tmp/thu.wav; run-as {PKG} cp /data/local/tmp/thu.wav files/thu.wav", True)
+    open_field(); k.clear()
+    x, y = k.pos["mode"]
+    sh(f"input swipe {x} {y} {x} {y} 650")
+    quay(f"giong-kieu-{style}", 40)
+    sh("settings put global animator_duration_scale 1")
+    shot(f"giong-kieu-{style}")
+    check("nói ra chữ", text(), lambda s: len(s) > 30)
+    check("không sập", sh("logcat -d -b crash | grep -c vn.labansung"), "0")
+
+
+def an_goi_y():
+    """Ẩn từ gợi ý mà vẫn tự sửa: cùng một chữ sai, chỉ khác chỗ hiện gợi ý."""
+    k = Keys(1080, 2520, 420); got = []
+    for place in (1, 0, 3):
+        prefs(hintPlace=place); open_field(); k.clear(); k.tap("khoong bieet nguwif"); time.sleep(1.2); shot(f"goi-y-{place}")
+        k.tap(" "); time.sleep(.8); got.append(text()); shot(f"goi-y-{place}-sau")
+    print(got)
+    check("ẩn gợi ý vẫn tự sửa như khi hiện", got[2], got[0])
+    check("chữ sai đã được sửa", got[2].lower(), lambda t: t.strip() != "không biêt ngừi")
+    check("không sập", sh("logcat -d -b crash | grep -c vn.labansung"), "0")
+
+
+def mic_vang():
+    """Quay vệt vàng trên hình micro, cả giao diện sáng và kính."""
+    for skin in (0, 2):
+        prefs(skin=skin); open_field(); time.sleep(1)
+        quay(f"mic-vang-{skin}", 15)
+    check("không sập", sh("logcat -d -b crash | grep -c vn.labansung"), "0")
+
+
+def giong():
+    """Bộ nghe chạy trong bàn phím: phát một tệp tiếng thay micro rồi xem chữ hiện dần."""
+    sh(f"pm grant {PKG} android.permission.RECORD_AUDIO")
+    k = Keys(1080, 2520, 420)
+    prefs(caps=True)
+    subprocess.run(["adb", "push", "too/giong/thu.wav", "/data/local/tmp/thu.wav"], capture_output=True)
+    sh(f"chmod 644 /data/local/tmp/thu.wav; run-as {PKG} cp /data/local/tmp/thu.wav files/thu.wav", True)
+    open_field(); k.clear()
+    x, y = k.pos["mode"]
+    sh(f"input swipe {x} {y} {x} {y} 650")
+    # Quay lại để xem từng khung của dòng sáng.
+    film = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 25 --bit-rate 16000000 /sdcard/giong.mp4"])
+    for i in range(10):
+        time.sleep(1.2); shot(f"giong-{i}")
+    film.wait(timeout=60)
+    subprocess.run(["adb", "pull", "/sdcard/giong.mp4", f"{OUT}/giong.mp4"], capture_output=True)
+    # Máy ảo không có AVX nên chép chậm: chờ tới khi micro tự tắt vì im lặng (có dòng "Chép" trong nhật ký).
+    ended = lambda: "tiếng hết" in sh("logcat -d -s Zenboard:*")
+    said = ""
+    for i in range(30):
+        if ended():
+            break
+        shot(f"giong-cho-{i:02}"); time.sleep(3)
+    check("im lặng thì micro tự tắt", ended(), True)
+    time.sleep(1); said = text(); shot("giong-tu-tat")
+    words = lambda s: re.findall(r"\w+", s.lower())
+    check("nói ra chữ", said, lambda s: len(set(words(s)) & set(words(GIONG))) >= .8 * len(set(words(GIONG))))
+    n = text(); check("im lặng thì giữ nguyên chữ", n.strip(), said.strip())
+    sh("input tap 540 2080"); time.sleep(5); shot("giong-lai")
+    sh("input tap 540 2080"); time.sleep(6); shot("giong-dung")
+    check("dừng giữa câu vẫn chép nốt", text(), lambda s: len(s) > len(said) + 8)
+    sh("input tap 150 2360"); time.sleep(1); shot("giong-ve-phim")
+    check("không sập", sh("logcat -d -b crash | grep -c vn.labansung"), "0")
+    print(sh("logcat -d -s Zenboard:* | grep -v 'phím'"))
+    print(sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL|Native Heap|mmap'"))
+
+
+GIONG = "Châu Âu là lục địa tương đối nhỏ nhưng có nhiều quốc gia độc lập. Thông thường, việc đi qua nhiều quốc gia đồng nghĩa với việc phải xin thị thực và xét hộ chiếu nhiều lần."
+
+
 def main():
     subprocess.run(["adb", "install", "-r", sys.argv[1]], check=True)
     ime = f"{PKG}/vn.labansung.Board"
@@ -1225,6 +1331,14 @@ def main():
             return looks()
         if sys.argv[2:3] in (["xoa"], ["xoa-phim"], ["xoa-go"]):
             return xoa(sys.argv[2][4:])
+        if sys.argv[2:] == ["giong"]:
+            return giong()
+        if sys.argv[2:3] and sys.argv[2].startswith("giong-kieu-"):
+            return giong_kieu(int(sys.argv[2].split("-")[2]))
+        if sys.argv[2:] == ["an-goi-y"]:
+            return an_goi_y()
+        if sys.argv[2:] == ["mic-vang"]:
+            return mic_vang()
         if sys.argv[2:] == ["vuot"]:
             return vuot()
         if sys.argv[2:3] and sys.argv[2].startswith("kinh-"):
@@ -1247,8 +1361,8 @@ def main():
             return hieu_ung((14, 15, 16, 17, 18))
         if sys.argv[2:3] == ["berry2"]:
             return berry2()
-        if sys.argv[2:3] == ["berry2-co-dien"]:
-            prefs(skin=1); open_field(); shot("bc-gap"); prefs(skin=1, berryStyle=1); open_field(); shot("bc-kim-loai"); return
+        if sys.argv[2:3] == ["cai-dat"]:
+            return cai_dat()
         if sys.argv[2:3] == ["toan"]:
             return toan()
         if sys.argv[2:3] == ["muot"]:

@@ -766,6 +766,18 @@ class TestViet {
   typed(typing,"ooooooo<<<<<<",false);typed(typing,"uwwww<<<<",false);typed(typing,"aasssx<<<<",false);
   for(String x:new String[]{"chào anh dấu phẩy em khỏe không dấu chấm hỏi|Chào anh, em khỏe không?","tám giờ dấu chấm mai gặp|Tám giờ. Mai gặp","một xuống dòng hai|Một\nHai","chấm điểm|Chấm điểm"}){
    var a=x.split("\\|");n++;var got=Spoken.INSTANCE.clean(a[0],true);if(!got.equals(a[1])){fail++;System.out.println("spoken "+got);}}
+  for(String x:new String[]{"Hôm nay trời đẹp...|Hôm nay trời đẹp","Chào anh, dấu phẩy, em khỏe không? Dấu chấm hỏi.|Chào anh, em khỏe không?","Một. Xuống dòng. Hai.|Một\nHai.","Dấu vết còn đó.|Dấu vết còn đó."}){
+   var a=x.split("\\|");n++;var got=Spoken.INSTANCE.clean(Heard.INSTANCE.tidy(a[0]),true);if(!got.equals(a[1])){fail++;System.out.println("heard "+got);}}
+  for(String x:"Đi ăn cơm=đi ăn cơm|Hà Nội mưa=Hà Nội mưa|TP này=TP này|Ừ=ừ".split("\\|")){var a=x.split("=");n++;var got=Heard.INSTANCE.midway(a[0]);if(!got.equals(a[1])){fail++;System.out.println("midway "+got);}}
+  n++;if(!Heard.INSTANCE.open("xin chào ")||Heard.INSTANCE.open("Xong. ")||Heard.INSTANCE.open("")||Heard.INSTANCE.open("a\n")){fail++;System.out.println("open");}
+  n++;if(!FlowCurve.INSTANCE.fresh("Xin chào","Xin chào các bạn").toString().equals("[các, bạn]")||!FlowCurve.INSTANCE.fresh("lục địa tươi","lục địa tương").isEmpty()||!FlowCurve.INSTANCE.fresh("","").isEmpty()||FlowCurve.INSTANCE.fresh("","Ừ").size()!=1){fail++;System.out.println("flow fresh");}
+  n++;if(GleamCurve.INSTANCE.x(0f)!=-20f||GleamCurve.INSTANCE.x(1f)!=20f||GleamCurve.INSTANCE.gap(0f)!=5000L||GleamCurve.INSTANCE.gap(1f)!=9000L){fail++;System.out.println("gleam");}
+  n++;if(!FlowCurve.INSTANCE.after("Một hai. Ba bốn","Một hai.").equals("Ba bốn")||!FlowCurve.INSTANCE.after("Một hai","Một hai ba.").isEmpty()||FlowCurve.INSTANCE.from("Thông thường việc đi","Thông thường, việc đi qua")!=21){fail++;System.out.println("flow after");}
+  n++;if(FlowCurve.INSTANCE.from("Xin","Xin chào")!=3||FlowCurve.INSTANCE.from("Châu,","Châu Âu là")!=4||FlowCurve.INSTANCE.from("lục địa đ","lục đại")!=7||FlowCurve.INSTANCE.from("","Xin")!=0){fail++;System.out.println("flow from");}
+  n++;if(FlowCurve.INSTANCE.fit(.72f,75f,100f)!=.75f||FlowCurve.INSTANCE.fit(.72f,-40f,100f)!=.72f||FlowCurve.INSTANCE.fit(.72f,9f,0f)!=.72f){fail++;System.out.println("flow fit");}
+  n++;var spots=FlowCurve.INSTANCE.spots(java.util.List.of(30f,30f,30f),10f,0f,20f,5f,0f,80f,true,true);
+  if(spots.get(0).getFirst()!=15f||spots.get(1).getFirst()!=50f||spots.get(2).getFirst()!=0f||spots.get(2).getSecond()!=20f){fail++;System.out.println("flow spots "+spots);}
+  n++;spots=FlowCurve.INSTANCE.spots(java.util.List.of(200f,30f),0f,0f,20f,5f,0f,80f,true,false);if(spots.get(0).getSecond()!=0f||spots.get(1).getSecond()!=20f){fail++;System.out.println("flow long "+spots);}
   for(String x:"con đĩ|cái lồn|con cặc|thằng chó".split("\\|")){var a=x.split(" ");n++;var got=typing.context(a[1],model,a[0],"",50.0);if(got!=null){fail++;System.out.println(x+" context "+got);}}
   n++;if(!FixMorph.INSTANCE.keep("tiegn","tiếng").toString().equals("[(0, 0), (1, 1), (4, 3)]")){fail++;System.out.println(FixMorph.INSTANCE.keep("tiegn","tiếng"));}
   var policy=InputPolicy.INSTANCE;

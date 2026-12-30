@@ -11,22 +11,22 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
  private val shape:Int=0,
  /** Hệ số khoảng cách ngang và dọc giữa các nút, 1 là chuẩn. */
  val gapX:Float=1f,val gapY:Float=1f,accent:Int?=null,
- val glassStyle:Int=0,val frostAmount:Float=.42f,val bend:Float=.62f,val edge:Float=.58f,val spring:Float=.55f,val eco:Boolean=false,berryStyle:Int=0){
- /** Berry kiểu thanh kim loại: phím tách rời, thanh bạc giữa các hàng, chữ in hoa. */
- val metal=kind==BERRY && berryStyle==1
+ val glassStyle:Int=0,val frostAmount:Float=.42f,val bend:Float=.62f,val edge:Float=.58f,val spring:Float=.55f,val eco:Boolean=false){
+ /** Berry: phím đen tách rời, thanh bạc giữa các hàng, chữ in hoa. Chỉ là lớp vỏ, thao tác như mọi giao diện khác. */
+ val metal=kind==BERRY
  var accent:Int?=accent
  private fun tint(base:Int,amount:Float)=accent?.let{blend(base,it,amount)}?:base
  /** Chữ sáng trên nền tối. Có ảnh nền thì theo độ sáng của ảnh để chữ luôn đọc được. */
  val dark=kind==GLASS && glassStyle==2 || kind==BERRY || (if(photo!=null)Photo.shade(photo)<.55f else night)
  val ink=if(kind==BERRY)0xffffffff.toInt() else if(dark)0xfffafaff.toInt() else 0xff151519.toInt()
  val ground:Int get()=tint(when(kind){
-  BERRY->if(metal)0xff050505.toInt() else 0xff262626.toInt()
+  BERRY->Color.BLACK
   GLASS->if(glassStyle==2)0xff030508.toInt() else if(dark)0xff10131f.toInt() else 0xffdfe6f4.toInt()
   else->if(dark)0xff010102.toInt() else 0xffe9eaf0.toInt()
  },if(dark).19f else .21f)
  val strip:Int get()=tint(when{
   photo!=null || kind==GLASS->if(glassStyle==2)0xff030508.toInt() else if(dark)0x66101218 else 0x66ffffff
-  kind==BERRY->if(metal)0xff101010.toInt() else 0xff262626.toInt()
+  kind==BERRY->0xff101010.toInt()
   dark->0xff17171a.toInt()
   else->0xffdcdee4.toInt()
  },.26f)
@@ -37,7 +37,7 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   val seen=photo?.let{Photo.top(it,focus)}?:ground
   return when{
    accent!=null->strip
-   kind==BERRY && photo==null->if(metal)0xff141414.toInt() else 0xff262626.toInt()
+   kind==BERRY && photo==null->0xff141414.toInt()
    picture->blend(seen,if(dark)Color.BLACK else Color.WHITE,.35f)
    dark->0xff111216.toInt()
    else->0xffdfe1e8.toInt()
@@ -49,7 +49,7 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   v.halo=if(dark)Color.argb((90+120*clear).toInt(),0,0,0) else Color.argb((110+130*clear).toInt(),255,255,255)
  }
 
- /** Nền của bàn phím: ảnh người dùng chọn, hoặc dải màu mềm cho Liquid Glass. */
+ /** Nền của bàn phím: ảnh người dùng chọn, hoặc nền lụa của Kính lỏng. */
  inner class Paper:Drawable(){
   private val brush=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
   private val move=Matrix()
@@ -66,66 +66,32 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
    soft=b
    return b
   }
-  override fun onBoundsChange(r:Rect){if(r.width()!=w || r.height()!=h){w=r.width();h=r.height();soft=null;still=null;stuck=false}}
-  private var still:Bitmap?=null
-  private var stuck=false
-  /** Nền không ảnh gồm nhiều dải màu chồng nhau, vẽ sẵn một lần cỡ một nửa rồi chỉ dán lại ở mỗi khung hình. */
-  private fun backdrop():Bitmap?{
-   still?.let{return it}
-   if(photo!=null || stuck)return null
-   still=runCatching{
-    val tape=Picture();val bw=max(2,w/2);val bh=max(2,h/2)
-    val c=tape.beginRecording(bw,bh);c.scale(bw/w.toFloat(),bh/h.toFloat());scene(c);tape.endRecording()
-    Bitmap.createBitmap(tape,bw,bh,Bitmap.Config.HARDWARE)
-   }.getOrNull()
-   stuck=still==null
-   return still
-  }
+  override fun onBoundsChange(r:Rect){if(r.width()!=w || r.height()!=h){w=r.width();h=r.height();soft=null}}
   private val whole=RectF()
+  private fun lay(p:Bitmap){
+   val k=max(w/p.width.toFloat(),h/p.height.toFloat())
+   move.setScale(k,k);move.postTranslate((w-p.width*k)/2,(h-p.height*k)*focus)
+  }
   private fun scene(c:Canvas){
-   val p=photo
-   if(p!=null){
-    val k=max(w/p.width.toFloat(),h/p.height.toFloat())
-    move.setScale(k,k);move.postTranslate((w-p.width*k)/2,(h-p.height*k)*focus)
-    c.drawBitmap(p,move,brush)
+   if(photo!=null){
+    lay(photo);c.drawBitmap(photo,move,brush)
     if(kind==GLASS && glassStyle==2)c.drawColor(0xa3000710.toInt())
     return
    }
-   c.drawColor(ground)
-   fun blob(x:Float,y:Float,r:Float,color:Int){
-    brush.shader=RadialGradient(x*w,y*h,r*w,color,color and 0xffffff,Shader.TileMode.CLAMP)
-    c.drawRect(0f,0f,w.toFloat(),h.toFloat(),brush);brush.shader=null
-   }
-   fun wave(y:Float,rise:Float,thick:Float,from:Int,to:Int){
-    val p=Path();val ww=w.toFloat();val hh=h.toFloat()
-    p.moveTo(-10f,y*hh);p.cubicTo(ww*.3f,(y-rise)*hh,ww*.6f,(y+rise)*hh,ww+10,(y-rise*.4f)*hh)
-    p.lineTo(ww+10,(y-rise*.4f+thick)*hh);p.cubicTo(ww*.65f,(y+rise+thick*1.6f)*hh,ww*.3f,(y-rise+thick*.7f)*hh,-10f,(y+thick)*hh);p.close()
-    brush.shader=LinearGradient(0f,0f,ww,hh,from,to,Shader.TileMode.CLAMP);c.drawPath(p,brush);brush.shader=null
-   }
-   if(glassStyle==2){
-    blob(.12f,.12f,.48f,0xff27364e.toInt());blob(.9f,.84f,.62f,0xff193c42.toInt())
-    wave(.65f,-.26f,.12f,0x335883a3,0x093d5778)
-   }else if(dark){
-    blob(.08f,.05f,.55f,0xff2b55c8.toInt());blob(.95f,.2f,.5f,0xff7a35b8.toInt())
-    blob(.35f,1f,.55f,0xff0f7f8c.toInt());blob(.85f,.95f,.4f,0xffb04468.toInt())
-    wave(.2f,.22f,.16f,0x8c4f8dff.toInt(),0x40c06bff);wave(.52f,-.2f,.13f,0x5922d3c5,0x8cff6f9f.toInt());wave(.82f,.16f,.1f,0x8c6a5cff.toInt(),0x4d3fc8ff)
-   }else{
-    blob(.05f,.05f,.55f,0xff8fc0ff.toInt());blob(.95f,.15f,.5f,0xffd4b3ff.toInt())
-    blob(.3f,1f,.5f,0xff9fe8dc.toInt());blob(.88f,.95f,.45f,0xffffc4b0.toInt())
-    wave(.28f,.34f,.21f,0x625b9dff,0x45d79bff)
-    wave(.29f,.34f,.012f,0x49ffffff,0x10ffffff)
-    wave(.67f,-.36f,.24f,0x4866e0d2,0x6dff9fc0)
-    wave(.68f,-.36f,.012f,0x2affffff,0x65ffffff)
-   }
-   if(glassStyle==1)c.drawColor(if(dark)0x44132330 else 0x45ffffff)
-   accent?.let{c.drawColor((it and 0xffffff) or 0x48000000)}
+   whole.set(0f,0f,w.toFloat(),h.toFloat());c.drawBitmap(Silk.get(glassStyle,dark,accent),null,whole,brush)
   }
-  fun recolor(){soft=null;still=null;stuck=false;invalidateSelf()}
+  /** Nền còn nguyên nét, để mép kính bẻ cong. Dời đi [x], [y] cho khớp chỗ của phím. */
+  fun sharp(x:Float,y:Float):Shader{
+   val b=photo?:Silk.get(glassStyle,dark,accent)
+   if(photo!=null)lay(photo) else move.setScale(w/b.width.toFloat(),h/b.height.toFloat())
+   move.postTranslate(-x,-y)
+   return BitmapShader(b,Shader.TileMode.MIRROR,Shader.TileMode.MIRROR).apply{setLocalMatrix(move);filterMode=BitmapShader.FILTER_MODE_LINEAR}
+  }
+  fun recolor(){soft=null;invalidateSelf()}
   override fun draw(c:Canvas){
    if(w==0 || h==0)return
    c.save();c.clipRect(bounds);c.translate(bounds.left.toFloat(),bounds.top.toFloat())
-   val b=if(c.isHardwareAccelerated)backdrop() else null
-   if(b!=null){whole.set(0f,0f,w.toFloat(),h.toFloat());c.drawBitmap(b,null,whole,brush)} else scene(c)
+   scene(c)
    c.restore()
   }
   override fun setAlpha(a:Int){}
@@ -154,7 +120,7 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   override fun draw(c:Canvas){
    box.set(bounds)
    if(box.isEmpty)return
-   if(shape==BARE)box.inset(dx,dy) else when(kind){BERRY->if(metal)metal(c) else berry(c);GLASS->glass(c);else->flat(c)}
+   if(shape==BARE)box.inset(dx,dy) else when(kind){BERRY->metal(c);GLASS->glass(c);else->flat(c)}
    if(secure){
     line.shader=null;line.strokeWidth=max(2f,1.2f*u);line.color=if(dark)0x8c6cb6ff.toInt() else 0x802f7bff.toInt()
     box.inset(line.strokeWidth/2,line.strokeWidth/2);form(c,corner(r),line)
@@ -179,40 +145,37 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   }
   private var body:Shader?=null
   private var bodyTop=0f;private var bodyLow=0f
-  /** Phím đen nổi nhẹ trên nền đen, chừa chỗ cho thanh kim loại ở mép trên của hàng. */
+  /** Phím đen trên nền đen, chừa chỗ cho thanh bạc ở mép trên của hàng. Sắc độ lấy từ ảnh mẫu. */
   private fun metal(c:Canvas){
-   val crown=(owner as? KeyFace)?.crown?:0f
-   box.set(box.left+1.4f*u*gapX,box.top+crown,box.right-1.4f*u*gapX,box.bottom-crown*.38f*gapY)
+   val face=owner as? KeyFace
+   val crown=face?.crown?:0f
+   box.set(box.left+1.6f*u*gapX,box.top+crown,box.right-1.6f*u*gapX,box.bottom-crown*.38f*gapY)
    if(box.isEmpty)return
    if(body==null || bodyTop!=box.top || bodyLow!=box.bottom){
     bodyTop=box.top;bodyLow=box.bottom
-    body=LinearGradient(0f,box.top,0f,box.bottom,if(special)0xff0e0e0e.toInt() else 0xff353535.toInt(),if(special)0xff1b1b1b.toInt() else 0xff282828.toInt(),Shader.TileMode.CLAMP)
+    body=LinearGradient(0f,box.top,0f,box.bottom,if(special)0xff1d1d1d.toInt() else 0xff363636.toInt(),if(special)0xff101010.toInt() else 0xff2a2a2a.toInt(),Shader.TileMode.CLAMP)
    }
-   val round=corner(2.6f*u);val a=if(photo!=null)(255*(1-clear)).toInt().coerceIn(0,255) else 255
-   if(owner.isPressed){fill.shader=null;fill.color=0xff1f5fd0.toInt()} else{fill.color=Color.BLACK;fill.shader=body}
+   val round=corner(1.9f*u);val a=if(photo!=null)(255*(1-clear)).toInt().coerceIn(0,255) else 255
+   val hot=owner.isPressed
+   if(hot){fill.shader=null;fill.color=0xff1f5fd0.toInt()} else{fill.color=Color.BLACK;fill.shader=body}
    fill.alpha=a;form(c,round,fill);fill.shader=null
-   // Mép trên bắt sáng, mép dưới tối đi.
-   line.shader=null;line.strokeWidth=max(1f,.6f*u);line.color=0x2effffff
-   c.drawLine(box.left+round,box.top+line.strokeWidth/2,box.right-round,box.top+line.strokeWidth/2,line)
-  }
-  private fun berry(c:Canvas){
-   fill.shader=null
-   fill.color=if(owner.isPressed)0xff0393cd.toInt() else if(special)0xff191919.toInt() else 0xff262626.toInt()
-   if(photo!=null)fill.alpha=(255*(1-clear)).toInt().coerceIn(0,255)
-   // Preserve the contiguous Holo keys at default spacing.
-   val custom=shape!=0
-   box.inset(if(custom)dx else max(0f,dx*(gapX-1f)),if(custom)dy else max(0f,dy*(gapY-1f)))
-   val radius=corner(0f)
-   form(c,radius,fill)
-   if(!special && !custom){
-    fill.color=0xff393939.toInt()
-    c.drawRect(box.right-max(1f,.7f*u),box.top+7*u,box.right,box.bottom-5*u,fill)
+   val thin=max(1f,.38f*u)
+   if(!hot && shape==0 && face?.symbolName=="⇧"){
+    // Dải sáng ở chân phím Shift, đổi sang xanh khi khóa chữ hoa.
+    val low=box.bottom-round*.6f;val high=box.bottom-box.height()*.135f
+    fill.color=if(face.isSelected)0xff4073db.toInt() else 0xff292929.toInt();fill.alpha=a
+    c.drawRect(box.left+thin,high,box.right-thin,low,fill)
+    if(!face.isSelected){fill.color=0xff212121.toInt();fill.alpha=a;c.drawRect(box.left+thin,high,box.right-thin,high+thin*2,fill)}
    }
-   fill.color=0xff3b3b3b.toInt()
-   c.save()
-   c.clipRect(box.left,box.top,box.right,box.top+min(3*u,box.height()))
-   form(c,radius,fill)
-   c.restore()
+   // Viền mảnh sáng hơn mặt phím, mép trên bắt sáng rõ nhất rồi tắt dần trong ba nét.
+   line.shader=null;line.strokeWidth=thin
+   line.color=if(special)0x12ffffff else 0x14ffffff
+   box.inset(thin/2,thin/2);form(c,max(0f,round-thin/2),line);box.inset(-thin/2,-thin/2)
+   for(i in 0..2){
+    line.color=if(special)TOP_DARK[i] else TOP[i]
+    val y=box.top+thin*(i+.5f);val side=if(i==0)round*.8f else thin
+    c.drawLine(box.left+side,y,box.right-side,y,line)
+   }
   }
   private var made=false
   private var frosty:Shader?=null;private var bent:Shader?=null;private var sheen:Shader?=null;private var gloss:Shader?=null;private var caustic:Shader?=null;private var groove:Shader?=null;private var rim:Shader?=null
@@ -231,7 +194,7 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
     bent=BitmapShader(soft,Shader.TileMode.MIRROR,Shader.TileMode.MIRROR).apply{setLocalMatrix(lens)}
    }else{frosty=null;bent=null}
    optic=if(!eco && android.os.Build.VERSION.SDK_INT>=33 && frosty!=null && bend>0f)
-    runCatching{GlassLens.create(frosty!!,box,corner(min(box.height()/2,14*u)),bend,edge,dark)}.getOrNull() else null
+    runCatching{GlassLens.create((board!!.background as Paper).sharp(x,y),frosty!!,box,corner(min(box.height()/2,14*u)),bend,edge,if(glassStyle==1)(.62f+.5f*frostAmount) else frostAmount*.95f,(1-clear)*(if(special)1.25f else 1f),dark,u)}.getOrNull() else null
    // Thân kính gần như trong suốt, chỉ hơi đục ở đáy để đọc được chữ.
    val tint=(1-clear)*(if(special).7f else 1f)
    val top=if(dark)Color.argb((46*tint+8).toInt(),255,255,255) else Color.argb((120*tint+18).toInt(),255,255,255)
@@ -262,12 +225,12 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
     c.save();c.translate(0f,1.3f*u);form(c,round,line);c.restore()
    }
    if(frosty!=null){
-    // Tâm phím phẳng, khúc xạ tăng dần về mép.
-    val gpu=optic!=null && c.isHardwareAccelerated
-    fill.shader=if(gpu)optic else frosty;fill.color=-1
+    // Máy có GPU đủ mới thì một lượt vẽ là xong cả mặt kính.
+    if(optic!=null && c.isHardwareAccelerated){fill.shader=optic;fill.color=-1;fill.alpha=255;form(c,round,fill);fill.shader=null;return}
+    fill.shader=frosty;fill.color=-1
     fill.alpha=((if(glassStyle==1)228 else 164)*(1-clear*.80f)).toInt()
     form(c,round,fill)
-    if(!gpu && !eco && bend>0f)for(n in 0..1){
+    if(!eco && bend>0f)for(n in 0..1){
      val wide=(5.4f-1.7f*n)*u
      line.shader=bent;line.color=-1;line.alpha=if(n==0)80 else 110;line.strokeWidth=wide
      val i=wide/2;box.inset(i,i);form(c,max(0f,round-i),line);box.inset(-i,-i)
@@ -293,25 +256,52 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   @Deprecated("Deprecated in Java") override fun getOpacity()=PixelFormat.TRANSLUCENT
  }
 
- /** Thanh kim loại chạy ngang mép trên của một hàng phím. */
+ /** Thanh bạc chạy ngang mép trên của một hàng phím. */
  class Fret(private val thick:Float):Drawable(){
-  private val brush=Paint()
-  private val tones=intArrayOf(0xffe9e7df.toInt(),0xffc3c1b7.toInt(),0xffaeaca1.toInt(),0xff9b998d.toInt(),0xff87857a.toInt(),0xff55534b.toInt())
+  private val brush=Paint(Paint.FILTER_BITMAP_FLAG)
+  private val spot=RectF()
+  // Dựng sẵn thành một ảnh nhỏ rồi kéo ngang.
+  // Đừng đổi lại thành LinearGradient bốn mốc: dải mỏng như vậy làm trình đồ họa của máy ảo tắt hẳn.
   override fun draw(c:Canvas){
-   val l=bounds.left.toFloat();val r=bounds.right.toFloat();val t=bounds.top.toFloat()
-   // Vài dải màu đặc xếp sát nhau: nhìn như kim loại mà rẻ hơn dải chuyển màu.
-   // Đừng đổi lại thành LinearGradient bốn mốc: dải mỏng như vậy làm trình đồ họa của máy ảo tắt hẳn.
-   for(i in tones.indices){brush.color=tones[i];c.drawRect(l,t+Math.round(thick*i/tones.size),r,t+Math.round(thick*(i+1)/tones.size),brush)}
+   val high=Math.round(thick).coerceAtLeast(3)
+   spot.set(bounds.left.toFloat(),bounds.top.toFloat(),bounds.right.toFloat(),(bounds.top+high).toFloat())
+   c.drawBitmap(bar(high),null,spot,brush)
   }
   override fun setAlpha(a:Int){}
   override fun setColorFilter(f:ColorFilter?){}
   @Deprecated("Deprecated in Java") override fun getOpacity()=PixelFormat.TRANSLUCENT
+  private companion object{
+   /** Độ sáng theo chiều dọc, đọc từng điểm trên ảnh mẫu: mép trên trắng, thân xám, mép dưới hắt sáng nhẹ rồi tối. */
+   val TONES=intArrayOf(0xb9b9b7,0xfdfdf9,0xb9b7b2,0x908f88,0x8b8a82,0x87867d,0x86857b,0x84837a,0x828178,0x818077,0x7f7e74,0x7e7d73,0x7e7d72,0x8d8c82,0x9d9c93,0x66655f)
+   /** Thân thanh hơi tối dần ở giữa màn hình như kim loại chải. */
+   val SHEEN=floatArrayOf(1.05f,1.02f,.98f,.95f,.94f,.95f,.98f,1.02f,1f,.96f,.95f,.96f,.94f,.97f,1f,1.03f)
+   private var kept:Bitmap?=null
+   @Synchronized fun bar(h:Int):Bitmap{
+    kept?.let{if(it.height==h)return it}
+    val b=Bitmap.createBitmap(SHEEN.size,h,Bitmap.Config.ARGB_8888)
+    for(y in 0 until h){
+     // Hai nét đầu và nét cuối luôn dày đúng một điểm để thanh nào cũng sắc.
+     val i=if(y<2)y else if(y==h-1)TONES.size-1 else 2+(y-2)*(TONES.size-3)/max(1,h-3)
+     val t=TONES[i.coerceIn(0,TONES.size-1)]
+     for(x in SHEEN.indices){
+      val k=if(y<2)1f else SHEEN[x]
+      fun part(v:Int)=(v*k).toInt().coerceIn(0,255)
+      b.setPixel(x,y,Color.rgb(part(t shr 16 and 255),part(t shr 8 and 255),part(t and 255)))
+     }
+    }
+    kept=b;return b
+   }
+  }
  }
 
  companion object{
-  /** Phần mép trên của phím kiểu kim loại nhường cho thanh bạc, tính theo dp ở hàng cao 53 dp, và độ dày của thanh. */
-  const val CROWN=7f
-  const val FRET=.58f
+  private val TOP=intArrayOf(0x24ffffff,0x12ffffff,0x08ffffff)
+  private val TOP_DARK=intArrayOf(0x20ffffff,0x12ffffff,0x08ffffff)
+  /** Đo trên ảnh mẫu, hàng cao 159 điểm: mép phím cách mép thanh bạc 24 điểm, riêng thanh dày 16,5 điểm, đáy phím chừa 9 điểm. */
+  const val CROWN=8f
+  /** Mũi tên Shift xanh của Berry. */
+  const val ARROW=0xff4377dc.toInt()
+  const val FRET=.69f
   const val SAMSUNG=0
   const val BERRY=1
   const val GLASS=2
@@ -322,8 +312,6 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
   const val LEAF=4
   const val BARE=5
   val shapes=arrayOf("Chuẩn","Vuông","Bo nhiều","Viên thuốc","Chiếc lá","Chỉ có chữ")
-  /** Ký hiệu phụ in trên phím chữ như bàn phím BlackBerry, giữ phím để gõ. */
-  val alt="q# w1 e2 r3 t( y) u_ i- o+ p@ a* s4 d5 f6 g/ h: j; k' l\" z7 x8 c9 v? b! n, m.".split(" ").associate{it[0] to it.substring(1)}
   fun of(ctx:Context,color:Int?=null):Skin{
    val p=ctx.prefs()
    val night=ctx.resources.configuration.uiMode and 48==32
@@ -335,7 +323,7 @@ class Skin(val kind:Int,night:Boolean,val photo:Bitmap?,val clear:Float,private 
     else null,p.getInt("glassStyle",0).coerceIn(0,2),
     p.getInt("frost",42).coerceIn(0,100)/100f,p.getInt("bend",62).coerceIn(0,100)/100f,
     p.getInt("rim",58).coerceIn(0,100)/100f,p.getInt("spring",55).coerceIn(0,100)/100f,
-    ctx.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode,p.getInt("berryStyle",0))
+    ctx.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode)
   }
   fun blend(a:Int,b:Int,t:Float)=Color.rgb((Color.red(a)+(Color.red(b)-Color.red(a))*t).toInt(),
    (Color.green(a)+(Color.green(b)-Color.green(a))*t).toInt(),(Color.blue(a)+(Color.blue(b)-Color.blue(a))*t).toInt())

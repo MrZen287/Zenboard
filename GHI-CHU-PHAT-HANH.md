@@ -1,3 +1,21 @@
+# Zenboard 0.9.18 · mã 57
+
+- Kính lỏng vẽ lại từ đầu: nền là các dải lụa ánh sáng, mép phím kính bẻ cong nền phía sau, viền bắt sáng hai góc và ánh cầu vồng nhẹ. Crystal, Frosted và Obsidian đều có bảng màu mới, cả sáng lẫn tối.
+- Berry giờ chỉ là vẻ ngoài, làm theo ảnh bàn phím BlackBerry 10: phím đen, thanh kim loại giữa các hàng, số nhỏ ở góc hàng trên. Cách gõ, cử chỉ và bảng ký hiệu giống hệt các giao diện khác. Bỏ kiểu Cổ điển. Hàng số trên cùng bật tắt được.
+- Bốn bộ âm phím mới: Cạch cạch kiểu iPhone (tự tạo), Đàn piano với mỗi phím một nốt, Vịt quạc quạc và Tiếng rắm. Chọn trong Cài đặt, mục Âm thanh và rung.
+- Cài đặt sắp xếp lại: các mục hay dùng nằm thành ô lớn, đổi giao diện ngay ở trang đầu, hiệu ứng và âm phím chọn bằng lưới có hình. Gợi ý thông minh gom về một chỗ.
+- Berry: từ gợi ý nằm sát thanh ngang, không đè lên chữ của phím.
+- Hướng dẫn đẹp hơn: ngón tay mẫu mới, có thêm bài vuốt để xóa và lấy lại từ, gọi điện, làm toán. Làm đúng thao tác thì có pháo sáng.
+
+# Zenboard 0.9.17 · mã 56
+
+- Nói để gõ không cần mạng: Zenboard tự nghe và chép tiếng Việt ngay trên máy, tự đặt dấu câu và viết hoa. Âm thanh không rời khỏi máy và không được lưu lại. Vẫn đổi được sang bộ nghe của điện thoại bằng nút phía trên micro.
+- Hai hiệu ứng chữ hiện ra khi nói: Dòng sáng từ micro và Nét sáng viết chữ. Chọn hoặc tắt trong Cài đặt, mục Chữ hiện ra khi nói.
+- Ẩn được từ gợi ý mà vẫn tự sửa chữ gõ sai: Cài đặt, Sửa lỗi và gợi ý, mục Từ gợi ý hiện ở, chọn Ẩn.
+- Thỉnh thoảng có vệt sáng vàng lướt qua hình micro trên phím !#.
+- Không còn gạch chân dưới chữ trong lúc nói. Im lặng 15 giây thì micro tự tắt.
+- Ứng dụng nặng thêm khoảng 43 MB vì có sẵn mô hình tiếng Việt.
+
 # Zenboard 0.9.16 · mã 55
 
 - Sửa lỗi đảo phím khi gõ Telex, kể cả khi chạm đúng tâm phím. Giữ kết quả khi nhấn lặp để bỏ dấu.

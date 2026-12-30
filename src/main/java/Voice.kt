@@ -35,17 +35,23 @@ class AskMic:Activity(){
 }
 
 /**
- * Trang nói để gõ, thay chỗ các phím. Dùng bộ nhận giọng nói có sẵn trên máy.
+ * Trang nói để gõ, thay chỗ các phím. Dùng bộ nghe trong Zenboard ([Giong]) hoặc bộ nhận giọng nói có sẵn trên máy.
  * [part] nhận chữ tạm trong lúc nói, [done] nhận chữ cuối của mỗi câu.
  */
 class VoicePanel(ctx:Context,private val dark:Boolean,private val motion:Boolean,private val part:(String)->Unit,private val done:(String)->Unit,
- private val space:()->Unit,private val erase:()->Unit,private val close:()->Unit):LinearLayout(ctx),RecognitionListener{
+ private val midway:()->Boolean,private val space:()->Unit,private val erase:()->Unit,private val close:()->Unit):LinearLayout(ctx),RecognitionListener{
  companion object{
   fun allowed(c:Context)=c.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
   fun available(c:Context)=SpeechRecognizer.isRecognitionAvailable(c)
  }
  private val ink=if(dark)0xfffafaff.toInt() else 0xff151519.toInt()
  private var ear:SpeechRecognizer?=null
+ private var turn:Giong.Turn?=null
+ private var opening=false
+ private val store=context.getSharedPreferences("prefs",0)
+ private val inner=Giong.has(context)
+ private val outer=available(context)
+ private var own=inner && (store.getBoolean("voiceLocal",true) || !outer)
  private var live=false
  private var quiet=0
  private val note=TextView(ctx).apply{gravity=Gravity.CENTER;textSize=15f;setTextColor(ink);alpha=.8f}
@@ -75,8 +81,17 @@ class VoicePanel(ctx:Context,private val dark:Boolean,private val motion:Boolean
    if(live && motion)postInvalidateOnAnimation()
   }
  }
+ private val which=TextView(ctx).apply{
+  gravity=Gravity.CENTER;textSize=13f;setTextColor(ink);setPadding(ctx.dp(14),0,ctx.dp(14),0)
+  background=round(if(dark)0x24ffffff else 0x14000000,ctx.dp(14))
+  if(outer)setOnClickListener{
+   halt();own=!own;store.edit().putBoolean("voiceLocal",own).apply();name();listen()
+  }
+ }
+ private fun name(){which.text=(if(own)"Zenboard nghe, không cần mạng" else "Điện thoại nghe")+(if(outer)"  ⇄" else "")}
  init{
   orientation=VERTICAL;gravity=Gravity.CENTER
+  if(inner){name();addView(which,LayoutParams(-2,ctx.dp(30)).apply{topMargin=ctx.dp(8)})}
   addView(note,LayoutParams(-1,0,1f))
   addView(orb,LayoutParams(-1,0,2.6f))
   orb.setOnClickListener{if(live)stop() else listen()}
@@ -92,9 +107,24 @@ class VoicePanel(ctx:Context,private val dark:Boolean,private val motion:Boolean
   say("Chạm micro để nói")
  }
  private fun say(s:String){note.text=s}
+ /** Tâm micro trên màn hình, nơi dòng sáng bắt đầu. */
+ fun source():PointF{val at=IntArray(2);orb.getLocationOnScreen(at);return PointF(at[0]+orb.width/2f,at[1]+orb.height/2f)}
  override fun onAttachedToWindow(){super.onAttachedToWindow();listen()}
- override fun onDetachedFromWindow(){live=false;ear?.destroy();ear=null;super.onDetachedFromWindow()}
+ override fun onDetachedFromWindow(){halt();super.onDetachedFromWindow()}
+ /** Dừng hẳn, bỏ phần chưa chép. Chữ tạm đang hiện thì giữ lại. */
+ private fun halt(){live=false;orb.goal=0f;turn?.kill();turn=null;ear?.destroy();ear=null;done("")}
+ private fun hearOwn(){
+  live=true;opening=midway();say("Đang mở micro…");orb.invalidate()
+  fun fit(s:String)=Heard.tidy(s).let{if(opening)Heard.midway(it) else it}
+  turn=Giong.Turn(context.applicationContext,{if(live)say("Đang nghe, bạn nói đi")},{part(fit(it))},
+   {val s=fit(it);if(s.isNotEmpty()){done(s);opening=false}},{orb.goal=it;if(!motion)orb.invalidate()}){why->
+   turn=null;done("")
+   if(live || why!=null)say(why?:"Không nghe thấy gì nữa. Chạm micro để nói tiếp") else say("Đã dừng. Chạm micro để nói tiếp")
+   live=false;orb.goal=0f;orb.invalidate()
+  }.also{it.begin()}
+ }
  private fun listen(){
+  if(own){if(turn==null)hearOwn();return}
   val e=ear?:runCatching{SpeechRecognizer.createSpeechRecognizer(context)}.getOrNull()?.also{it.setRecognitionListener(this);ear=it}
   if(e==null){say("Máy không có bộ nhận giọng nói");return}
   live=true;say("Đang mở micro…");orb.invalidate()
@@ -103,7 +133,9 @@ class VoicePanel(ctx:Context,private val dark:Boolean,private val motion:Boolean
    .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"vi-VN").putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
    .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE,context.packageName))}.onFailure{live=false;say("Không mở được bộ nhận giọng nói")}
  }
- private fun stop(){live=false;orb.goal=0f;orb.invalidate();ear?.stopListening();say("Đã dừng. Chạm micro để nói tiếp")}
+ private fun stop(){
+  turn?.let{live=false;orb.goal=0f;orb.invalidate();it.end();say("Đang chép nốt…");return}
+  live=false;orb.goal=0f;orb.invalidate();ear?.stopListening();say("Đã dừng. Chạm micro để nói tiếp")}
  private fun heard(b:Bundle?)=b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
  override fun onReadyForSpeech(p:Bundle?){if(live)say("Đang nghe, bạn nói đi")}
  override fun onBeginningOfSpeech(){}

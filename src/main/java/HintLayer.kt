@@ -26,7 +26,8 @@ class HintLayer(private val board:ViewGroup):View(board.context){
   }
   return null
  }
- private fun labelSize(h:Int)=min(16.875f*u,h*.30f)
+ /** Trên vỏ kim loại, từ nhỏ hơn một chút và nằm sát thanh ngang để không đè lên chữ của phím. */
+ private fun labelSize(h:Int)=min(16.875f*u,h*.30f)*(if(crown>0f).86f else 1f)
  var dark=resources.configuration.uiMode and 48==32
   set(value){field=value;invalidate()}
  /** Nơi nhận từ vừa được chọn để bay tiếp. */
@@ -138,7 +139,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    val half=min(text.measureText(t.word),t.room)/2
    val first=t.homeY.isNaN()
    t.homeX=cx.coerceIn(left+half,max(left+half,right-half))
-   t.homeY=if(space)rect.exactCenterY()+crown*.31f else rect.top+t.size/2+u+crown
+   t.homeY=if(space)rect.exactCenterY()+crown*.31f else if(crown>0f)rect.top+crown*.55f+t.size*.42f else rect.top+t.size/2+u
    if(first){t.x.jump(t.homeX);t.y.jump(t.homeY+7*u)}
    else if(jump && !t.held){t.x.jump(t.homeX);t.y.jump(t.homeY)}
   }

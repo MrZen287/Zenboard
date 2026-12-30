@@ -38,7 +38,7 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
    }})
    if(l.title==CLIP)col.addView(history())
    val off=l.title in listOf(CLIP,TOOLS) && !p.getBoolean("tools",true)
-   val note=if(off)"Thanh công cụ đang tắt. Bật lại trong mục Thanh công cụ của trang cài đặt." else l.note
+   val note=if(off)"Thanh công cụ đang tắt. Bật lại trong mục Cử chỉ và thanh công cụ của trang cài đặt." else l.note
    if(note.isNotEmpty())col.addView(look.note(note).apply{setPadding(look.dp(4),look.dp(6),look.dp(4),0)})
    texts.addView(col)
   }
@@ -131,6 +131,29 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
      }
     }
    },
+   Lesson("Xóa và lấy lại từ",listOf("Vuốt trái trên phím chữ, từ cuối tan dần theo ngón tay","Vuốt phải để lấy lại đúng từ vừa xóa","Kéo một phím chữ xuống để mở bảng ký hiệu"),
+    listOf(0,2700,5300),listOf(1500,4300,6500),7700,"Bật tắt trong mục Cử chỉ và thanh công cụ."){t->
+    val whole="Hẹn gặp bạn ngày mai";val kept="Hẹn gặp bạn ngày ".length
+    if(t<5300){
+     val gone=ramp(t,900,1900)*(1-ramp(t,3500,4500))
+     text=whole.take(whole.length-((whole.length-kept)*gone+.5f).toInt())
+     touch("j",t,600,2150,-118*ramp(t,850,1900),0f);touch("d",t,3200,4750,118*ramp(t,3450,4500),0f)
+    }else{
+     text=whole;page=GuideStage.SIGNS;open=ramp(t,6000,6300)*(1-ramp(t,7250,7500))
+     touch("t",t,5600,6250,0f,58*ramp(t,5750,6150))
+    }
+   },
+   Lesson("Gọi điện và làm toán",listOf("Vừa chép số điện thoại thì có nút gọi, email thì có nút soạn thư","Gõ phép tính là hiện kết quả, chạm để chèn"),
+    listOf(0,3300),listOf(1900,5700),7600,"Chạm nút tròn là gọi luôn."){t->
+    if(t<3300){
+     chip="0912 345 678";phone=true;shelf=ramp(t,500,800)*(1-ramp(t,2850,3100));poke(26*u,shelfY,1900,t)
+     if(t in 2050..2950)heard="Đang gọi…"
+    }else{
+     text="25*4".take(((t-3500)/320).coerceIn(0,4))+(if(t>6000)"=100" else "")
+     tap("2",3820,t);tap("5",4140,t);tap("4",4780,t)
+     chip="=100";shelf=ramp(t,4950,5200)*(1-ramp(t,6100,6350));poke(36*u,shelfY,5900,t)
+    }
+   },
    Lesson("Emoji",listOf(SWIPE,"Chạm để chèn, giữ một emoji để chọn màu da","Vuốt sang phải ở bất kỳ đâu để về bàn phím"),
     listOf(0,2000,4000),listOf(950,2650,4650),6000){t->
     text="Vui quá "+(if(t>2600)"😄" else "")+(if(t>3300)"🎉" else "")
@@ -170,7 +193,7 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
     }
    },
    Lesson(TOOLS,listOf("Giữ dấu phẩy để hiện thanh công cụ","Giữ dấu phẩy lần nữa, hoặc chạm ×, để ẩn"),
-    listOf(0,2800),listOf(1800,3700),7600,"Chọn các nút nằm trên thanh trong mục Thanh công cụ của trang cài đặt."){t->
+    listOf(0,2800),listOf(1800,3700),7600,"Chọn các nút nằm trên thanh trong mục Cử chỉ và thanh công cụ của trang cài đặt."){t->
     text=""
     // Ẩn bằng cách giữ lần nữa, rồi mở lại để diễn cách chạm ×.
     tools=when{t<4300->ramp(t,1300,1550)*(1-ramp(t,3800,4000));t<5700->ramp(t,5200,5450);else->1-ramp(t,6400,6650)}
@@ -183,7 +206,7 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
 
 /** Sân diễn của hướng dẫn: ô nhập thu nhỏ ở trên, bàn phím thu nhỏ đúng giao diện đang dùng ở dưới, và một ngón tay thao tác mẫu. */
 class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayout(look.ctx){
- private val u=resources.displayMetrics.density
+ internal val u=resources.displayMetrics.density
  private val skin=Skin.of(look.ctx)
  /** Người dùng đã ẩn hàng số: bàn phím mẫu cũng bỏ hàng đó, các hàng còn lại cao lên để sân diễn giữ nguyên cỡ. */
  val bare=look.ctx.prefs().let{InputPolicy.noDigits(if(skin.kind==Skin.BERRY)!it.getBoolean("berryDigits",false) else it.getBoolean("hideDigits",false),it.getInt("input",0)==1)}
@@ -214,12 +237,15 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
  var tools=0f
  var shelf=0f
  var chip=""
+ /** Viên trên thanh là số điện thoại, có nút gọi tròn đứng trước. */
+ var phone=false
  private var finger=0f
  private var fingerX=0f
  private var fingerY=0f
  private var fromX=0f
  private var fromY=0f
  private var pressing=0f
+ private var ripple=-1f
  private var badge=""
  private var badgeKey=""
  private class Word(val s:String,val x:Float,val y:Float,val size:Float,val tone:Float,val alpha:Float)
@@ -280,7 +306,7 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
  fun show(t:Int){
   val l=lesson?:return
   if(width==0 || strip.width==0)return
-  text="";caret=-1;page=0;open=0f;voice=0f;heard="";tools=0f;shelf=0f;chip="";finger=0f;pressing=0f;badge="";words.clear()
+  text="";caret=-1;page=0;open=0f;voice=0f;heard="";tools=0f;shelf=0f;chip="";finger=0f;pressing=0f;ripple=-1f;phone=false;badge="";words.clear()
   for(k in pressed.keys)pressed[k]=0f
   l.play(this,t)
   for((k,v) in pressed)board.key(k)?.apply{scaleX=1-.08f*v;scaleY=1-.08f*v;alpha=1-.3f*v}
@@ -308,11 +334,12 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
   touchAt(keyX(tag),keyY(tag),t,from,to,dx*u,dy*u);down(tag,t,from,to)
  }
  /** Như [touch] nhưng chỗ đặt và độ lệch tính bằng điểm ảnh. */
- fun touchAt(x:Float,y:Float,t:Int,from:Int,to:Int,dx:Float,dy:Float)=point(x,y,dx,dy,near(t,from,to))
- fun tap(tag:String,t0:Int,t:Int){val r=at(tag);point(r.exactCenterX(),r.exactCenterY(),0f,0f,near(t,t0-60,t0+60));down(tag,t,t0-60,t0+60)}
- fun poke(x:Float,y:Float,t0:Int,t:Int)=point(x,y,0f,0f,near(t,t0-80,t0+80))
+ fun touchAt(x:Float,y:Float,t:Int,from:Int,to:Int,dx:Float,dy:Float){wave(t,from);point(x,y,dx,dy,near(t,from,to))}
+ private fun wave(t:Int,from:Int){if(t in from..from+420)ripple=(t-from)/420f}
+ fun tap(tag:String,t0:Int,t:Int){if(board.key(tag)==null)return;val r=at(tag);wave(t,t0-60);point(r.exactCenterX(),r.exactCenterY(),0f,0f,near(t,t0-60,t0+60));down(tag,t,t0-60,t0+60)}
+ fun poke(x:Float,y:Float,t0:Int,t:Int){wave(t,t0-80);point(x,y,0f,0f,near(t,t0-80,t0+80))}
  fun hold(tag:String,t:Int,from:Int,to:Int){
-  val r=at(tag)
+  val r=at(tag);wave(t,from)
   point(r.exactCenterX(),r.exactCenterY(),0f,0f,near(t,from,to+120));down(tag,t,from,to+120)
   if(t in from..to+240)pressing=((t-from)/(to-from).toFloat()).coerceIn(0f,1f)
  }
@@ -346,16 +373,24 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
   c.drawText(text,x,middle(ink,y),ink)
   val n=if(caret in 0..text.length)caret else text.length
   pane(c,x+ink.measureText(text,0,n),y-11*u,x+ink.measureText(text,0,n)+2*u,y+11*u,u,look.accent)
+  if(phone && heard.isNotEmpty())write(c,heard,wide-16*u,y,14.5f*u,0xff1fa463.toInt(),Paint.Align.RIGHT,true)
   if(shelf>0f){
    c.save();c.translate(0f,SHELF*u*(1-shelf))
    pane(c,0f,top-SHELF*u,wide,top+4*u,0f,skin.shelf)
    label.textSize=14.5f*u;label.typeface=Look.MEDIUM
-   val w=label.measureText(chip)+26*u
-   pane(c,9*u,shelfY-16*u,9*u+w,shelfY+16*u,16*u,if(skin.dark)0xff393a40.toInt() else -1)
-   write(c,chip,9*u+w/2,shelfY,14.5f*u,skin.ink,bold=true)
+   val w=label.measureText(chip)+26*u;val x0=if(phone)48*u else 9*u
+   if(phone){brush.style=Paint.Style.FILL;brush.color=0xff1fa463.toInt();c.drawCircle(26*u,shelfY,16*u,brush);handset(c,26*u,shelfY)}
+   pane(c,x0,shelfY-16*u,x0+w,shelfY+16*u,16*u,if(skin.dark)0xff393a40.toInt() else -1)
+   write(c,chip,x0+w/2,shelfY,14.5f*u,skin.ink,bold=true)
    write(c,"×",wide-24*u,shelfY,20*u,skin.ink)
    c.restore()
   }
+ }
+ /** Ống nghe điện thoại trắng nằm chéo. */
+ private fun handset(c:Canvas,x:Float,y:Float){
+  c.save();c.rotate(-45f,x,y);brush.style=Paint.Style.STROKE;brush.strokeCap=Paint.Cap.ROUND;brush.color=-1;brush.strokeWidth=3.4f*u
+  box.set(x-7*u,y-6*u,x+7*u,y+8*u);c.drawArc(box,200f,140f,false,brush);brush.strokeWidth=5.2f*u
+  c.drawLine(x-6.6f*u,y-1.2f*u,x-6.6f*u,y+1.2f*u,brush);c.drawLine(x+6.6f*u,y-1.2f*u,x+6.6f*u,y+1.2f*u,brush);brush.style=Paint.Style.FILL;c.restore()
  }
  private fun drawOver(c:Canvas){
   if(page!=0 && open>0f)drawPage(c)
@@ -384,6 +419,13 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
   if(page!=EMOJI)c.translate(0f,12*u*(1-open))
   when(page){
    EMOJI->FACES.forEachIndexed{i,s->write(c,s,cellX(i%COLS),cellY(i/COLS),24*u,skin.ink)}
+   SIGNS->SYMBOLS.forEachIndexed{i,row->
+    val rowH=boardH/SYMBOLS.size;val w=wide/row.length
+    row.forEachIndexed{n,s->
+     val l=n*w+2.5f*u;val t=top+i*rowH+3*u
+     pane(c,l,t,l+w-5*u,t+rowH-6*u,8*u,if(skin.dark)0x24ffffff else -1);write(c,s.toString(),l+(w-5*u)/2,t+(rowH-6*u)/2,17*u,skin.ink)
+    }
+   }
    VOICE->{
     val x=wide/2;val y=top+boardH*.43f
     if(heard.isNotEmpty())write(c,heard,x,top+20*u,15*u,skin.ink,bold=true) else write(c,"Đang nghe, bạn nói đi",x,top+20*u,14*u,skin.ink)
@@ -412,31 +454,15 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
   if(layer>=0)c.restoreToCount(layer)
   c.restore()
  }
- private fun drawFinger(c:Canvas){
-  val far=hypot(fingerX-fromX,fingerY-fromY)
-  brush.strokeCap=Paint.Cap.ROUND
-  if(far>4*u){
-   brush.style=Paint.Style.STROKE;brush.strokeWidth=20*u
-   brush.shader=LinearGradient(fromX,fromY,fingerX,fingerY,look.accent and 0xffffff,look.accent and 0xffffff or 0x59000000,Shader.TileMode.CLAMP)
-   brush.color=Color.BLACK;brush.alpha=(255*finger).toInt()
-   c.drawLine(fromX,fromY,fingerX,fingerY,brush);brush.shader=null
-  }
-  val r=(20-4*finger)*u
-  brush.style=Paint.Style.FILL;brush.color=look.accent;brush.alpha=(105*finger).toInt();c.drawCircle(fingerX,fingerY,r,brush)
-  brush.style=Paint.Style.STROKE;brush.strokeWidth=4*u;brush.color=look.card;brush.alpha=(200*finger).toInt();c.drawCircle(fingerX,fingerY,r,brush)
-  brush.strokeWidth=2*u;brush.color=look.accent;brush.alpha=(255*finger).toInt();c.drawCircle(fingerX,fingerY,r,brush)
-  if(pressing>0f){
-   // Vòng đầy dần cho biết phải giữ chứ không phải chạm.
-   val h=r+5*u;box.set(fingerX-h,fingerY-h,fingerX+h,fingerY+h)
-   brush.strokeWidth=5.5f*u;brush.color=look.card;brush.alpha=(220*finger).toInt();c.drawArc(box,-90f,360*pressing,false,brush)
-   brush.strokeWidth=3.5f*u;brush.color=look.accent;brush.alpha=(255*finger).toInt();c.drawArc(box,-90f,360*pressing,false,brush)
-  }
-  brush.style=Paint.Style.FILL;brush.alpha=255
- }
+ private val tip=Fingertip(u,look.accent,skin.dark)
+ private fun drawFinger(c:Canvas)=tip.draw(c,fromX,fromY,fingerX,fingerY,finger,ripple,pressing)
+ // Sân diễn cao đúng bằng bàn phím mẫu, dù trang chứa nó còn thừa chỗ.
+ override fun onMeasure(ws:Int,hs:Int)=super.onMeasure(ws,MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED))
  companion object{
-  const val EMOJI=1;const val VOICE=2;const val CLIPS=3
+  const val EMOJI=1;const val VOICE=2;const val CLIPS=3;const val SIGNS=4
   private const val ROW=33;private const val SKY=94;private const val SHELF=44;private const val TEXT=25
   private const val COLS=7;private const val LINES=4
+  private val SYMBOLS=listOf("1234567890","+×÷=/_<>[]","!@#₫%^&*()","-'\":;,?.")
   private val FACES="😀 😃 😄 😁 😆 😅 😂 🤣 😊 😍 🎉 😘 😎 🤩 👍 👏 🙏 💪 👋 🤝 👌 🌸 🌻 🍀 ☀️ ⭐ 🔥 🎂".split(' ')
   private val COPIED=listOf(Triple("1 phút trước","12 Lê Lợi, Huế",""),Triple("20 phút trước","Hẹn 9 giờ sáng","thứ Bảy"),Triple("Hôm qua","Cảm ơn bạn nhiều",""),Triple("Đã ghim","Mã khách hàng","KH 2048"))
  }

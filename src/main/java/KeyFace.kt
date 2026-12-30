@@ -9,14 +9,66 @@ private val ease=android.view.animation.DecelerateInterpolator()
 private val over=android.view.animation.OvershootInterpolator(3f)
 private val settle=android.view.animation.DecelerateInterpolator(1.8f)
 
+/** Nhịp của vệt vàng trên hình micro. */
+object GleamCurve{
+ /** Một lượt lướt, mili giây. */
+ const val LAST=900f
+ /** Nghỉ 5 tới 9 giây giữa hai lượt. */
+ fun gap(luck:Float)=5000L+(4000*luck.coerceIn(0f,1f)).toLong()
+ /** Chỗ của dải sáng theo đơn vị hình vẽ: bắt đầu và kết thúc đều nằm ngoài hình micro. */
+ fun x(t:Float):Float{val v=t.coerceIn(0f,1f);return -20f+40f*v*v*(3-2*v)}
+}
+
 /** Icons drawn at a common 24-unit scale. The entire cell accepts touch events. */
-class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean):TextView(ctx){
- var alternate=""
- var cornerMark=false
- var berry=false
- var hideLegend=false
+class KeyFace(ctx:Context,val symbolName:String,private val darkMode:Boolean):TextView(ctx){
+ private val symbol get()=symbolName
+ /** Dời hình và chữ theo chiều dọc, tính theo phần chiều cao mặt phím. */
+ var drop=0f
+ /** Nét của hình: 1 là chuẩn. */
+ var bold=1f
+ var grow=1f
+ /** Chỗ đặt chữ của vỏ Berry. Ảnh mẫu không căn đều: hàng trên thấp xuống nhường chỗ cho số, hai hàng dưới nhích lên. */
+ fun berry(k:String){
+  drop=when{legend.isNotEmpty()->.069f;k in "asdfghjkl"->.02f;k.length==1 && k[0] in 'a'..'z' || k=="⇧" || k=="⌫"->-.04f;k==","->.005f;k=="."->.03f;k=="↵" || k=="ABC" || k=="!#1"->-.115f;else->0f}
+  if(k=="⇧")bold=1.12f
+  if(k=="↵"){grow=1.2f;bold=.92f}
+ }
  /** Có hình micro nhỏ bên phải chữ: phím này giữ để nói. */
  var voice=false
+ /** Thỉnh thoảng có vệt vàng lướt qua nét của hình micro. */
+ var gleam=false
+  set(value){if(field!=value){field=value;rest()}}
+ private var shine:LinearGradient?=null
+ private val slide=Matrix()
+ private var shineAt=-1L
+ private val spark=Runnable{
+  if(gleam && voice && isShown && android.animation.ValueAnimator.areAnimatorsEnabled()){shineAt=0L;invalidate()} else rest()
+ }
+ /** Hẹn lượt lướt kế tiếp, cách nhau không đều cho tự nhiên. */
+ private fun rest(){
+  removeCallbacks(spark);shineAt=-1L
+  if(gleam && isAttachedToWindow && windowVisibility==VISIBLE)postDelayed(spark,GleamCurve.gap(kotlin.random.Random.nextFloat()))
+ }
+ override fun onAttachedToWindow(){super.onAttachedToWindow();rest()}
+ override fun onDetachedFromWindow(){removeCallbacks(spark);shineAt=-1L;super.onDetachedFromWindow()}
+ override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);rest()}
+ /** Tô lại đúng các nét micro bằng dải vàng chéo, ngoài nét không có gì sáng lên. */
+ private fun gild(c:Canvas){
+  if(shineAt<0L)return
+  val now=android.view.animation.AnimationUtils.currentAnimationTimeMillis()
+  if(shineAt==0L)shineAt=now
+  val t=(now-shineAt)/(GleamCurve.LAST*animScale())
+  if(t>=1f){rest();return}
+  val band=shine?:LinearGradient(-6f,-3f,6f,3f,
+   if(darkMode)intArrayOf(0x00ffc94d,0xffffc94d.toInt(),0xfffff3c4.toInt(),0xffffc94d.toInt(),0x00ffc94d)
+   else intArrayOf(0x00f0a000,0xfff0a000.toInt(),0xffffd34d.toInt(),0xfff0a000.toInt(),0x00f0a000),
+   floatArrayOf(0f,.3f,.5f,.7f,1f),Shader.TileMode.CLAMP).also{shine=it}
+  slide.setTranslate(GleamCurve.x(t),0f);band.setLocalMatrix(slide)
+  ink.clearShadowLayer();ink.color=Color.BLACK;ink.shader=band;ink.strokeWidth=2.1f
+  mic(c)
+  ink.shader=null
+  postInvalidateOnAnimation()
+ }
  /** Phần mép trên không thuộc mặt phím (thanh kim loại), điểm ảnh. */
  var crown=0f
  /** Chữ lệch khỏi giữa phím bao nhiêu phần bề rộng, để thẳng cột ở phím nới rộng. */
@@ -79,7 +131,7 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
   set(value){
    if(field==value)return
    field=value
-   if(berry || legend.isNotEmpty() || symbol=="spaceMark")invalidate()
+   if(legend.isNotEmpty())invalidate()
    contentDescription=if(value.isEmpty())label else "$label, vuốt lên chọn $value"
   }
  var label=""
@@ -103,78 +155,43 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
    return
   }
   if(symbol.isEmpty()){
-   val lift=berry && (prediction.isNotEmpty() || alternate.isNotEmpty())
    val u=textSize*.041f
    // Chữ và micro đứng cạnh nhau, cả cụm nằm giữa phím.
    val beside=if(voice)u*22f else 0f
-   val moved=lift || lean!=0f || voice
-   if(moved){c.save();c.translate(width*lean-beside/2f,if(lift)height*.11f else 0f)}
+   val moved=drop!=0f || lean!=0f || voice
+   if(moved){c.save();c.translate(width*lean-beside/2f,height*drop)}
    super.onDraw(c)
    if(moved)c.restore()
    if(voice){
-    c.save();c.translate(scrollX+width/2f+paint.measureText(text.toString())/2f+u*1.5f,scrollY+height/2f+crown*.31f);c.scale(u,u)
+    c.save();c.translate(scrollX+width/2f+paint.measureText(text.toString())/2f+u*1.5f,scrollY+height/2f+crown*.31f+height*drop);c.scale(u,u)
     if(halo!=0)ink.setShadowLayer(3f,0f,0f,halo)
     ink.color=currentTextColor;ink.style=Paint.Style.STROKE;ink.strokeWidth=1.9f
-    mic(c);c.restore()
+    mic(c);gild(c);c.restore()
    }
-   if(alternate.isNotEmpty()){
-    small.color=0xff909090.toInt()
-    c.drawText(alternate,scrollX+width*.81f,scrollY+height*.27f,small)
-   }
-   if(cornerMark){
-    val u=resources.displayMetrics.density
-    c.save();c.translate(scrollX+width-10*u,scrollY+10*u);c.scale(u,u)
-    ink.color=0xff999999.toInt();ink.style=Paint.Style.FILL
-    for(y in -1..1)c.drawCircle(0f,y*4f,1.3f,ink)
-
-    c.restore()
-   }
-   if(!hideLegend && legend.isNotEmpty() && prediction.isEmpty()){
+   if(legend.isNotEmpty() && prediction.isEmpty()){
     val d=resources.displayMetrics.density
     if(aside)small.color=currentTextColor and 0xffffff or 0x99000000.toInt()
-    c.drawText(legend,scrollX+if(aside)width-d*10.5f else width/2f,scrollY+crown*.7f+d*(if(aside)17f else if(compactLegend)10f else 15f),small)
+    // Vỏ Berry in số lớn hơn và sát góc phải như ảnh mẫu.
+    if(crown>0f && !compactLegend)small.textSize=11.4f*d
+    c.drawText(legend,scrollX+if(aside)width-d*(if(crown>0f)8.6f else 10.5f) else width/2f,scrollY+crown*.7f+d*(if(aside)17f else if(compactLegend)10f else 15f),small)
    }
    return
   }
   if(halo!=0)ink.setShadowLayer(3f,0f,0f,halo)
-  val scale=resources.displayMetrics.density*(if(tool).82f else .90f)
+  val scale=resources.displayMetrics.density*(if(tool).82f else .90f*grow)
   c.save()
-  c.translate(scrollX+width/2f,scrollY+height/2f+crown*.31f);c.scale(scale,scale)
+  c.translate(scrollX+width/2f,scrollY+height/2f+crown*.31f+height*drop);c.scale(scale,scale)
   ink.style=Paint.Style.FILL
-  if(!berry && tool && symbol!="⋯"){
+  if(tool && symbol!="⋯"){
    ink.color=if(darkMode)0xff2d2d30.toInt() else -1
    c.drawCircle(0f,0f,19.5f,ink)
   }
   ink.color=currentTextColor
-  ink.style=Paint.Style.STROKE;ink.strokeWidth=1.65f
+  ink.style=Paint.Style.STROKE;ink.strokeWidth=1.65f*bold
   fun line(vararg pts:Float){
    path.reset();path.moveTo(pts[0],pts[1])
    for(i in 2 until pts.size step 2)path.lineTo(pts[i],pts[i+1])
    c.drawPath(path,ink)
-  }
-  if(berry && symbol=="pageMark"){
-   ink.style=Paint.Style.FILL
-   for(i in 0..1){
-    ink.color=if((i==1)==isActivated)0xff0393cd.toInt() else 0xff505050.toInt()
-    c.drawCircle(0f,if(i==0)-11f else 11f,3f,ink)
-   }
-   c.restore();return
-  }
-  if(berry && symbol in listOf("⇧","⌫","spaceMark","searchMark","smileMark","keyboardMark","abcMark")){
-   ink.strokeCap=Paint.Cap.BUTT;ink.strokeJoin=Paint.Join.MITER
-   when(symbol){
-    "spaceMark"->if(prediction.isEmpty())line(-39f,4f,-39f,9f,39f,9f,39f,4f)
-    "searchMark"->{c.drawCircle(-2f,-2f,7f,ink);ink.strokeWidth=3f;line(3f,3f,10f,10f)}
-    "smileMark"->{c.drawCircle(0f,0f,9f,ink);c.drawArc(-5f,-4f,5f,5f,20f,140f,false,ink);c.drawPoint(-3f,-2f,ink);c.drawPoint(3f,-2f,ink)}
-    "keyboardMark"->{c.drawRect(-9f,-5f,9f,5f,ink);for(i in -2..2)c.drawPoint(i*3f,-2f,ink);line(-6f,2f,6f,2f)}
-    "abcMark"->{ink.style=Paint.Style.FILL;ink.textSize=11f;ink.textAlign=Paint.Align.CENTER;c.drawText("ABC",0f,4f,ink)}
-    "⇧"->{if(isActivated)ink.style=Paint.Style.FILL_AND_STROKE
-     line(-11f,2f,0f,-9f,11f,2f,5f,2f,5f,9f,-5f,9f,-5f,2f,-11f,2f)
-     if(isSelected)line(-6f,-12f,6f,-12f)}
-    "⌫"->{ink.style=Paint.Style.FILL;line(-14f,0f,-7f,-7f,14f,-7f,14f,7f,-7f,7f,-14f,0f)
-     ink.color=Color.BLACK;ink.style=Paint.Style.STROKE;line(-2f,-4f,6f,4f);line(-2f,4f,6f,-4f)}
-   }
-   c.restore();return
   }
   when(symbol){
    "⇧"->{

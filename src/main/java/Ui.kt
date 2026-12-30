@@ -20,18 +20,18 @@ import kotlin.math.*
 class Look(val ctx:Context){
  val dark=ctx.resources.configuration.uiMode and 48==32
  private fun pick(light:Long,night:Long)=(if(dark)night else light).toInt()
- val ground=pick(0xffeff6f5,0xff0b1417)
- val card=pick(0xffffffff,0xff181a21)
+ val ground=pick(0xfff1f5f6,0xff0a0e12)
+ val card=pick(0xffffffff,0xff171b21)
  /** Lòng rãnh của công tắc chọn và ô biểu tượng. */
- val well=pick(0xffe9ebf1,0xff272a34)
+ val well=pick(0xffedf1f2,0xff23282f)
  val line=pick(0xffe6e8ee,0xff2a2d37)
  val ink=pick(0xff12151c,0xfff2f3f7)
  val soft=pick(0xff5a6274,0xffa5acbb)
  val accent=pick(0xff006c64,0xff68e1ca)
  val onAccent=pick(0xffffffff,0xff0c1326)
  /** Mép dưới của phím đang chọn. */
- val lip=pick(0xff1846bd,0xff5c86d6)
- val tint=pick(0xffe6edff,0xff1f2a44)
+ val lip=pick(0xff004f49,0xff3aa593)
+ val tint=pick(0xffdcf3ee,0xff17352f)
  val good=pick(0xff0f7a3e,0xff6fdc9b)
  val goodTint=pick(0xffe2f5e9,0xff14291d)
  val bad=pick(0xffc62839,0xffff9a9a)
@@ -237,6 +237,8 @@ class Page(private val look:Look,title:String,back:(()->Unit)?):LinearLayout(loo
  }
  /** Hai cột: danh sách nằm ngay bên cạnh nên không cần nút quay lại. */
  fun solo(on:Boolean){arrow.visibility=if(on)View.GONE else View.VISIBLE}
+ /** Biểu tượng của nhóm, đứng trước tên trang. */
+ fun badge(v:View){bar.addView(v,1,LayoutParams(look.dp(34),look.dp(34)).apply{marginStart=look.dp(4);marginEnd=look.dp(4)})}
  fun action(v:View){bar.addView(v,LayoutParams(look.dp(48),look.dp(48)))}
  /** Giữ [v] đứng yên dưới thanh tên khi cuộn. */
  fun pin(v:View){fixed.addView(v,LayoutParams(-1,-2).apply{bottomMargin=look.dp(10)})}
@@ -347,7 +349,6 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
  private val layer=if(haptics!=null)PressLayer(this) else null
  private var kind=-1
  private var dark=false
- private var metal=false
  private var press=0
  private var motion=true
  /** Phím mang tên [tag], để hướng dẫn chỉ đúng chỗ. */
@@ -362,8 +363,7 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
   press=p.getInt("press",0);motion=p.getBoolean("motion",true)
   layer?.clear();layer?.dark=skin.dark
   // Kéo thanh trượt chỉ thay mặt phím, không dựng lại từng phím.
-  if(keys.isEmpty() || kind!=skin.kind || dark!=skin.dark || metal!=skin.metal)build(skin)
-  metal=skin.metal
+  if(keys.isEmpty() || kind!=skin.kind || dark!=skin.dark)build(skin)
   kind=skin.kind;dark=skin.dark
   if(skin.paper!=null)background=skin.paper else setBackgroundColor(skin.ground)
   for(k in keys){
@@ -375,8 +375,8 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
  private fun build(skin:Skin){
   removeAllViews();keys.clear()
   val d=resources.displayMetrics.density
-  setPadding((5*d).toInt(),(7*d).toInt(),(5*d).toInt(),(8*d).toInt())
-  val bare=rows==FULL && InputPolicy.noDigits(context.prefs().getBoolean("hideDigits",false),context.prefs().getInt("input",0)==1)
+  (if(skin.metal)0 else 5).let{setPadding((it*d).toInt(),(7*d).toInt(),(it*d).toInt(),(8*d).toInt())}
+  val bare=rows==FULL && InputPolicy.noDigits(if(skin.metal)!context.prefs().getBoolean("berryDigits",false) else context.prefs().getBoolean("hideDigits",false),context.prefs().getInt("input",0)==1)
   val crown=if(skin.metal)rowHeight*d*Skin.CROWN/53f else 0f
   for(row in rows){
    val l=LinearLayout(context)
@@ -386,16 +386,16 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
 
    if(side>0)l.addView(Space(context),LayoutParams(0,1,side))
    for(k in row.trim('|').split(" ")){
-    val f=KeyFace(context,if(k=="_" && skin.kind==Skin.BERRY && !skin.metal)"spaceMark" else if(k in SPECIAL && k!="!#1")k else "",skin.dark).apply{
-     berry=skin.kind==Skin.BERRY && !skin.metal;tag=k;text=if(k=="_")"" else if(berry && k=="!#1")"?123" else if(k=="!#1")"!#" else if(skin.metal)k.uppercase() else k
-     voice=k=="!#1" && !berry
-     this.crown=crown;if(stretch && k=="a")lean=.17f;if(stretch && k=="l")lean=-.17f
-     gravity=Gravity.CENTER;includeFontPadding=false;setTextColor(if(skin.metal && k=="⇧")0xff2581fc.toInt() else skin.ink)
-      setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,(if(k=="!#1")14f else 19f)*(rowHeight/49f).coerceIn(.78f,1f))
-      if(berry)typeface=android.graphics.Typeface.create("sans-serif-medium",0)
-      if(!berry && bare && legend.isEmpty() && k.length==1 && k[0] in 'a'..'z'){legend=InputPolicy.digit(k[0]);aside=true}
+    val f=KeyFace(context,if(k in SPECIAL && k!="!#1")k else "",skin.dark).apply{
+     tag=k;text=if(k=="_")"" else if(k=="!#1")"!#" else if(skin.metal)k.uppercase() else k
+     voice=k=="!#1"
+     this.crown=crown;if(stretch && k=="a")lean=.21f;if(stretch && k=="l")lean=-.21f
+     gravity=Gravity.CENTER;includeFontPadding=false;setTextColor(if(skin.metal && k=="⇧")Skin.ARROW else skin.ink)
+      setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,(if(k=="!#1")(if(skin.metal)16.5f else 14f) else if(skin.metal && k.length==1 && k[0] in 'a'..'z')22f else 19f)*(rowHeight/49f).coerceIn(.78f,1f))
+      if(bare && legend.isEmpty() && k.length==1 && k[0] in 'a'..'z'){legend=InputPolicy.digit(k[0]);aside=true}
       if(legend.isNotEmpty() && rowHeight<44){compactLegend=true;setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,12f)}
-      setPadding(0,(crown*.62f).toInt()+if(legend.isEmpty())0 else context.dp(if(skin.metal)4 else if(compactLegend)7 else 9),0,0)
+      setPadding(0,(crown*.62f).toInt()+if(legend.isEmpty())0 else if(skin.metal)0 else context.dp(if(compactLegend)7 else 9),0,0)
+      if(skin.metal)berry(k)
      if(haptics!=null)setOnTouchListener{v,e->
       when(e.actionMasked){
        MotionEvent.ACTION_DOWN->{
@@ -407,7 +407,7 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
       true
      }
     }
-    keys.add(f);l.addView(f,LayoutParams(0,-1,if(k=="_")5f else if(stretch && k in "al")1.5f else if(k in SPECIAL && skin.kind==Skin.BERRY)1.5f else if(k in SPECIAL)1.45f else 1f))
+    keys.add(f);l.addView(f,LayoutParams(0,-1,if(k=="_")5f else if(stretch && k in "al")1.5f else if(k in SPECIAL && skin.metal)1.5f else if(k in SPECIAL)1.45f else 1f))
    }
    if(side>0)l.addView(Space(context),LayoutParams(0,1,side))
    addView(l,LayoutParams(-1,context.dp(rowHeight)))

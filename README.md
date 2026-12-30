@@ -1,9 +1,9 @@
-# Zenboard 0.9.16
+# Zenboard 0.9.18
 
 Trong Giới thiệu, nhấn Kiểm tra cập nhật để so sánh với bản phát hành ổn định trên GitHub. Chỉ khi bấm nút, Zenboard mới truy vấn API công khai. GitHub nhận địa chỉ IP và thông tin yêu cầu mạng, không nhận văn bản đã gõ. Nếu có bản mới, nút tải mở trình duyệt. Kiểm tra và cài đặt là hai thao tác riêng.
 
 
-Mở Rung và hiệu ứng để bật âm thanh, chọn một trong mười âm tự tạo và chỉnh âm lượng. Âm phím mặc định tắt.
+Mở Âm thanh và rung để bật âm thanh, chọn một trong 14 bộ âm (có cạch cạch kiểu iPhone, đàn piano, vịt, tiếng rắm) và chỉnh âm lượng. Nguồn âm ghi trong GIAY-PHEP.md. Âm phím mặc định tắt.
 
 Giao diện → Kính lỏng có Crystal, Frosted, Obsidian. Điều chỉnh độ mờ, khúc xạ, ánh viền, độ đàn hồi và độ trong. Dynamic dùng màu biểu tượng ứng dụng. Tự giảm hiệu ứng khi tiết kiệm pin.
 
@@ -23,7 +23,7 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 
 ## Thao tác nhanh
 
-- Chạm !# hoặc ABC để đổi bảng phím. Giữ 420 ms để nhập giọng nói. Lần đầu cần cấp quyền mic.
+- Chạm !# hoặc ABC để đổi bảng phím. Giữ 420 ms để nhập giọng nói. Lần đầu cần cấp quyền mic. Zenboard nghe và chép tiếng Việt ngay trên máy, không cần mạng; chạm nút phía trên micro để đổi sang bộ nghe của điện thoại.
 - Giữ dấu phẩy để mở tiện ích. Chỉnh thứ tự tối đa bốn nút trong trang Thanh công cụ. Rà lỗi nằm trong Chỉnh văn bản và Báo lỗi gõ nằm trong Cài đặt.
 - Vuốt lên phím có từ gợi ý để chọn: từ dính theo ngón tay, rung nhẹ và sáng lên khi đủ ngưỡng, nhấc tay thì chữ bay thẳng lên và mờ dần trong 340 ms. Kéo xuống lại để hủy.
 - Gõ mặt cười như :)), :v, :(, <3 thì thanh công cụ hiện vài emoji. Chạm lần đầu để thay mặt cười, chạm tiếp để thêm. Gõ phím khác thì thanh tự ẩn. Tắt trong Thanh công cụ.

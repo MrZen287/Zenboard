@@ -43,26 +43,28 @@ class Settings:Activity(){
  private var query=""
  private var searched=false
 
- private class Group(val id:String,val name:String,val icon:Int,val part:String,val now:()->String)
+ private class Group(val id:String,val name:String,val icon:Int,val part:String,val tone:Int,val now:()->String)
  private val groups by lazy{listOf(
-  Group("type","Gõ tiếng Việt",R.drawable.g_type,"Gõ chữ"){
+  Group("type","Gõ tiếng Việt",R.drawable.g_type,"Gõ chữ",0x2F78F0){
    listOf("Telex","VNI","English")[int("input",2)]+if(int("input",2)==2)", không bỏ dấu" else if(p.getBoolean("modern",false))", dấu kiểu mới: hoà" else ", dấu kiểu cũ: hòa"},
-  Group("fix","Sửa lỗi và gợi ý",R.drawable.g_fix,"Gõ chữ"){
+  Group("fix","Sửa lỗi và gợi ý",R.drawable.g_fix,"Gõ chữ",0x12A27C){
    if(!p.getBoolean("spell",true))"Đang tắt" else listOf("Tự sửa khi chắc chắn","Chỉ gợi ý, không tự sửa","Tự sửa mạnh tay")[int("level",2)]},
-  Group("short","Gõ tắt",R.drawable.g_short,"Gõ chữ"){
+  Group("short","Gõ tắt",R.drawable.g_short,"Gõ chữ",0xF0921B){
    if(!p.getBoolean("short",true))"Đang tắt" else pairs().count{'=' in it}.let{if(it==0)"Chưa có từ nào" else "$it từ, ví dụ ${pairs().first{s->'=' in s}.replace("="," ra ")}"}},
-  Group("snips","Mẫu câu",R.drawable.g_snip,"Gõ chữ"){"Số điện thoại, địa chỉ, số tài khoản, câu hay trả lời"},
-  Group("theme","Giao diện",R.drawable.g_theme,"Bàn phím"){SKINS[int("skin",2)]+", hiệu ứng "+PressLayer.names[int("press",PressLayer.names.size-1)].lowercase()},
-  Group("look","Bố cục",R.drawable.g_look,"Bàn phím"){
-   Fold.migrate(p);"Mở máy: "+OPEN[int("layoutOpen",3)].lowercase()+". Gập: "+CLOSED[int("layoutClosed",3)].lowercase()},
-  Group("tools","Thanh công cụ",R.drawable.g_tools,"Bàn phím"){
-   if(!p.getBoolean("tools",true))"Đang tắt" else pinned().joinToString(", "){InputPolicy.labels[it].orEmpty()}.ifEmpty{"Chưa ghim nút nào"}},
-  Group("feel","Rung và hiệu ứng",R.drawable.g_feel,"Bàn phím"){
-   (if(p.getBoolean("vibe",true))"Rung "+listOf("theo máy","nhẹ","vừa","mạnh")[int("vibeLevel",3)] else "Không rung")+if(p.getBoolean("motion",true))", hiệu ứng mượt" else ", không hiệu ứng"},
-  Group("clip","Bộ nhớ tạm và mã",R.drawable.g_clip,"Dữ liệu của bạn"){if(p.getBoolean("history",false))"Đang lưu lịch sử sao chép" else "Chưa lưu lịch sử sao chép"},
-  Group("backup","Sao lưu",R.drawable.g_save,"Dữ liệu của bạn"){"Từ đã học, gõ tắt, mẫu câu và cài đặt"},
-  Group("report","Báo lỗi gõ",R.drawable.g_flag,"Trợ giúp"){"Gửi lại các phím vừa gõ khi ra sai chữ"},
-  Group("about","Giới thiệu",R.drawable.g_about,"Trợ giúp"){"Phiên bản ${version()}, cập nhật và mẹo dùng"})}
+  Group("snips","Mẫu câu",R.drawable.g_snip,"Gõ chữ",0x8659F0){"Số điện thoại, địa chỉ, số tài khoản, câu hay trả lời"},
+  Group("voice","Nói để gõ",R.drawable.g_voice,"Gõ chữ",0xE84A72){"Giữ phím !# rồi nói, chữ hiện "+FlowCurve.names[int("voiceStyle",FlowCurve.names.size-1)].lowercase()},
+  Group("theme","Giao diện",R.drawable.g_theme,"Bàn phím",0xC445C9){SKINS[int("skin",2)]+if(p.getBoolean("photo",false))", ảnh nền" else ""},
+  Group("keys","Phím và hiệu ứng",R.drawable.g_keys,"Bàn phím",0x5A63EE){if(p.getBoolean("motion",true))PressLayer.names[int("press",PressLayer.names.size-1)] else "Không hiệu ứng"},
+  Group("feel","Âm thanh và rung",R.drawable.g_sound,"Bàn phím",0xF06A2E){
+   (if(p.getBoolean("keySounds",false))KeySounds.kits[int("keySound",KeySounds.kits.size-1)].name else "Không tiếng")+if(p.getBoolean("vibe",true))", có rung" else ""},
+  Group("look","Bố cục và cỡ",R.drawable.g_look,"Bàn phím",0x0C9DB4){
+   Fold.migrate(p);OPEN[int("layoutOpen",3)]+" khi mở, "+CLOSED[int("layoutClosed",3)].lowercase()+" khi gập"},
+  Group("tools","Cử chỉ và thanh công cụ",R.drawable.g_tools,"Bàn phím",0x5F6F86){
+   (if(p.getBoolean("berrySwipe",true))"Vuốt trên phím đang bật" else "Vuốt trên phím đang tắt")+if(p.getBoolean("tools",true))", ghim ${pinned().size} nút" else ""},
+  Group("clip","Bộ nhớ tạm và mã",R.drawable.g_clip,"Dữ liệu của bạn",0x0E9A8A){if(p.getBoolean("history",false))"Đang lưu lịch sử sao chép" else "Chưa lưu lịch sử sao chép"},
+  Group("backup","Sao lưu",R.drawable.g_save,"Dữ liệu của bạn",0x3A7DE8){"Từ đã học, gõ tắt, mẫu câu và cài đặt"},
+  Group("report","Báo lỗi gõ",R.drawable.g_flag,"Trợ giúp",0xE24A45){"Gửi lại các phím vừa gõ khi ra sai chữ"},
+  Group("about","Giới thiệu",R.drawable.g_about,"Trợ giúp",0x7A8294){"Phiên bản ${version()}, cập nhật và mẹo dùng"})}
  private fun int(key:String,most:Int)=p.getInt(key,0).coerceIn(0,most)
  private fun pinned()=InputPolicy.pinned(p.getString("pinnedTools",null))
  private fun version()=runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull().orEmpty()
@@ -182,7 +184,7 @@ class Settings:Activity(){
   (pane.getChildAt(0) as? Page)?.fit(if(wide)width()-column() else width(),if(wide)0 else l,t,r,b)
  }
  private fun fill(id:String){
-  gates.clear();refresh={};pane.removeAllViews();built=id
+  gates.clear();shows.clear();refresh={};pane.removeAllViews();built=id
   waiting.clear();stage.removeCallbacks(drip)
   if(id.isNotEmpty())pane.addView(screen(id))
   // Chờ trang trượt vào xong rồi mới vẽ các hình mẫu.
@@ -238,6 +240,8 @@ class Settings:Activity(){
   flush()
   sheet.post{
    val v=sheet.body.findViewWithTag<View>(name)?:return@post
+   // Mục chỉ hiện với một giao diện khác thì vẫn mở ra cho thấy.
+   var up:View?=v;while(up!=null && up!==sheet.body){if(up.visibility==View.GONE){up.visibility=View.VISIBLE;val hid=up;shows.removeAll{it.first===hid};sheet.post{point(name)};return@post};up=up.parent as? View}
    val r=android.graphics.Rect(0,0,v.width,v.height)
    sheet.body.offsetDescendantRectToMyCoords(v,r)
    sheet.scroll.scrollTo(0,maxOf(0,r.top-dp(90)))
@@ -318,17 +322,24 @@ class Settings:Activity(){
  // ----- Khối dựng giao diện -----
  private fun screen(id:String):Page{
   val at=Page(look,if(id==FIND)"Tìm cài đặt" else groupName(id)){back()}
+  groups.firstOrNull{it.id==id}?.let{at.badge(cap(it.icon,34,it.tone))}
   content(id,at);gate()
   return at
  }
  private fun content(id:String,at:Page){
   val b=at.body
-  when(id){FIND->finding(at);"type"->typing(b);"fix"->fixing(b);"short"->shortcuts(b);"theme"->themes(at);"look"->layoutPage(b);"tools"->toolbar(b);"feel"->feeling(b)
+  when(id){FIND->finding(at);"type"->typing(b);"fix"->fixing(b);"short"->shortcuts(b);"voice"->talking(b);"theme"->themes(at);"keys"->keyPage(at);"look"->layoutPage(b);"tools"->toolbar(b);"feel"->feeling(b)
    "clip"->clipboard(b);"snips"->snippets(b);"backup"->backup(b);"report"->reporting(b);else->about(b)}
  }
  /** Các dòng chỉ có tác dụng khi một mục khác đang bật: mờ đi và không nhận chạm khi mục đó tắt. */
  private val gates=ArrayList<Pair<View,()->Boolean>>()
+ private val shows=ArrayList<Pair<View,()->Boolean>>()
  private fun gate(){
+  val turn=shows.filter{(v,ok)->(v.visibility==View.VISIBLE)!=ok()}
+  if(turn.isNotEmpty()){
+   (turn[0].first.parent as? ViewGroup)?.let{if(it.isLaidOut && ValueAnimator.areAnimatorsEnabled())android.transition.TransitionManager.beginDelayedTransition(it,android.transition.AutoTransition().setDuration(Look.STATE).setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER))}
+   for((v,ok) in turn)v.visibility=if(ok())View.VISIBLE else View.GONE
+  }
   fun able(v:View,on:Boolean){v.isEnabled=on;if(v is ViewGroup)for(i in 0 until v.childCount)able(v.getChildAt(i),on)}
   for((v,ok) in gates){val on=ok();if(v.isEnabled!=on)able(v,on);v.alpha=if(on)1f else .42f}
  }
@@ -344,18 +355,42 @@ class Settings:Activity(){
    addView(look.label(note,15f,look.soft).apply{gravity=Gravity.CENTER;setLineSpacing(0f,1.12f)},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
   })
  }
- /** Biểu tượng nằm trên một mặt phím. */
- private fun cap(res:Int,size:Int)=look.icon(res,look.accent).apply{
-  background=LayerDrawable(arrayOf(round(if(look.dark)0xff141c30.toInt() else 0xffc9d6fb.toInt(),dp(size*3/10)),round(look.tint,dp(size*3/10)))).apply{setLayerInset(1,0,0,0,dp(2))}
-  setPadding(0,0,0,dp(2));layoutParams=LinearLayout.LayoutParams(dp(size),dp(size))
+ /** Biểu tượng trắng trên ô màu, mỗi nhóm một màu để nhìn lướt là thấy. */
+ private fun cap(res:Int,size:Int,tone:Int=0x0E9A8A)=look.icon(res,-1).apply{
+  val low=0xff000000.toInt() or tone
+  background=LayerDrawable(arrayOf(
+   GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Skin.blend(low,-1,.24f),low)).apply{cornerRadius=dp(size)*.31f},
+   GradientDrawable().apply{cornerRadius=dp(size)*.31f;setStroke(maxOf(1,dp(1)/2),0x40ffffff)}))
+  if(size<40){val k=(dp(24)-dp(size)*.58f).coerceAtLeast(0f);scaleType=ImageView.ScaleType.FIT_CENTER;val q=(dp(size)*.21f).toInt();setPadding(q,q,q,q);if(k<0)return@apply}
+  layoutParams=LinearLayout.LayoutParams(dp(size),dp(size))
+ }
+ /** Đoạn diễn mẫu lặp lại ngay trong trang, dùng chính bàn phím thu nhỏ của hướng dẫn. */
+ private fun demo(b:LinearLayout,title:String){
+  if(probe!=null)return
+  val l=Guide.LESSONS.first{it.title==title}
+  val say=look.label(l.lines[0],14.5f,look.ink,true).apply{gravity=Gravity.CENTER;minLines=2;setPadding(dp(12),dp(10),dp(12),dp(2))}
+  val show=GuideStage(look){i->say.text=l.lines[i]}
+  b.addView(LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL;background=round(look.card,dp(24));setPadding(dp(10),dp(10),dp(10),dp(10));clipToOutline=true
+   addView(show,LinearLayout.LayoutParams(-1,-2));addView(say,LinearLayout.LayoutParams(-1,-2))
+   if(l.lines.size>1)addView(LinearLayout(context).apply{
+    gravity=Gravity.CENTER
+    l.lines.forEachIndexed{i,s->addView(look.label("${i+1}",13.5f,look.accent,true).apply{
+     gravity=Gravity.CENTER;background=look.ripple(round(look.tint,dp(16)));contentDescription="Xem lại: $s";accessibilityDelegate=Look.role("android.widget.Button");setOnClickListener{show.jump(i)}
+    },LinearLayout.LayoutParams(dp(48),dp(32)).apply{marginStart=dp(4);marginEnd=dp(4)})}
+   },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
+  },LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
+  show.play(l)
  }
  /** Một thẻ gồm nhiều dòng, ngăn nhau bằng đường mảnh. */
- private inner class Card(parent:LinearLayout,private val part:String=""){
-  val box=LinearLayout(this@Settings).apply{orientation=LinearLayout.VERTICAL;background=round(look.card,dp(20));clipToOutline=true}
+ private inner class Card(parent:LinearLayout,private val part:String="",only:(()->Boolean)?=null){
+  val box=LinearLayout(this@Settings).apply{orientation=LinearLayout.VERTICAL;background=round(look.card,dp(24));clipToOutline=true}
   init{
    if(probe==null){
-    if(part.isNotEmpty())title(parent,part)
-    parent.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+    // Thẻ có điều kiện nằm chung khung với tên của nó để ẩn hiện cùng lúc.
+    val at=if(only==null)parent else LinearLayout(this@Settings).apply{orientation=LinearLayout.VERTICAL;visibility=if(only())View.VISIBLE else View.GONE;parent.addView(this,LinearLayout.LayoutParams(-1,-2));shows.add(this to only)}
+    if(part.isNotEmpty())title(at,part)
+    at.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
    }
   }
   /** Khi đang lập danh mục tìm kiếm thì chỉ ghi lại tên. */
@@ -406,6 +441,33 @@ class Settings:Activity(){
     changed?.invoke(v)
    },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
    put(col,name,needs)
+  }
+  /** Lưới ô chọn, mỗi ô một hình nhỏ và một tên. Chạm lại ô đang chọn vẫn gọi [changed] để nghe hay xem lại. */
+  fun picks(key:String,name:String,cells:List<Pair<String,String>>,note:String="",order:List<Int> =cells.indices.toList(),across:Int=4,needs:(()->Boolean)?=null,changed:()->Unit){
+   if(seek(name,note+" "+cells.joinToString(" "){it.second}))return
+   val col=column();col.addView(texts(name,note))
+   val across=if(resources.configuration.fontScale>1.3f)2 else across
+   val all=ArrayList<LinearLayout>()
+   fun paint(){val now=int(key,cells.size-1);all.forEach{c->val on=c.tag==now
+    (c.background as RippleDrawable).getDrawable(0).let{(it as GradientDrawable).apply{setColor(if(on)look.tint else look.well);setStroke(dp(2),if(on)look.accent else 0)}}
+    (c.getChildAt(1) as TextView).setTextColor(if(on)look.accent else look.ink);c.isSelected=on}}
+   for(part in order.chunked(across)){
+    val l=LinearLayout(this@Settings)
+    for(i in part)l.addView(LinearLayout(this@Settings).apply{
+     orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;tag=i;minimumHeight=dp(76);setPadding(dp(4),dp(8),dp(4),dp(8));background=look.ripple(round(look.well,dp(16)))
+     addView(look.label(cells[i].first,22f).apply{gravity=Gravity.CENTER;includeFontPadding=false;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},LinearLayout.LayoutParams(-1,-2))
+     addView(look.label(cells[i].second,13f,look.ink,true).apply{gravity=Gravity.CENTER;maxLines=2},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+     contentDescription="$name: ${cells[i].second}";accessibilityDelegate=Look.role("android.widget.RadioButton"){int(key,cells.size-1)==i}
+     setOnClickListener{v->
+      p.edit().putInt(key,i).apply();paint();gate();changed()
+      if(ValueAnimator.areAnimatorsEnabled()){v.scaleX=.93f;v.scaleY=.93f;v.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()}
+     }
+     all.add(this)
+    },LinearLayout.LayoutParams(0,-1,1f).apply{marginStart=dp(4);marginEnd=dp(4)})
+    repeat(across-part.size){l.addView(Space(this@Settings),LinearLayout.LayoutParams(0,dp(76),1f).apply{marginStart=dp(4);marginEnd=dp(4)})}
+    col.addView(l,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8);marginStart=-dp(4);marginEnd=-dp(4)})
+   }
+   paint();put(col,name,needs)
   }
   /** Lựa chọn có hình mẫu vẽ bằng chính bàn phím. */
   fun tiles(key:String,name:String,list:List<String>,note:String,across:Int,art:(Int)->Skin,rows:List<String>,height:Int,changed:()->Unit):()->Unit{
@@ -480,54 +542,88 @@ class Settings:Activity(){
  private var heroTap:View?=null
   private var worn=""
   private var tryout:EditText?=null
+  private var skins:FrameLayout?=null
+  private var quick=-1
   private fun previewRows():List<String> = if(InputPolicy.noDigits(if(int("skin",2)==Skin.BERRY)!p.getBoolean("berryDigits",false) else p.getBoolean("hideDigits",false),p.getInt("input",0)==1)) MiniBoard.FULL
    else listOf("1 2 3 4 5 6 7 8 9 0")+MiniBoard.FULL
   private fun fillHome(at:Page){
   val body=at.body
-  at.action(look.iconButton(R.drawable.g_search,"Tìm cài đặt"){searched=false;query="";go(FIND)})
+  body.addView(LinearLayout(this).apply{
+   gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(50);setPadding(dp(16),0,dp(16),0);background=look.ripple(round(look.card,dp(25)));contentDescription="Tìm cài đặt"
+   addView(look.icon(R.drawable.g_search));addView(look.label("Tìm cài đặt",16f,look.soft),LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(12)})
+   accessibilityDelegate=Look.role("android.widget.Button");setOnClickListener{searched=false;query="";go(FIND)}
+  },LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   status=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   body.addView(status);state=-1
   // Ô gõ thử nằm ngay trên bàn phím thu nhỏ đang mặc giao diện hiện tại, chạm vào bàn phím để đổi.
-  val shell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=round(look.card,dp(22));clipToOutline=true}
+  val shell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=round(look.card,dp(26));clipToOutline=true}
   shell.addView(object:EditText(this){override fun isSuggestionsEnabled()=false}.apply{
    tryout=this;hint="Gõ thử ở đây";maxLines=5;gravity=Gravity.CENTER_VERTICAL;isSaveEnabled=false;textSize=17f;minHeight=dp(58)
    setTextColor(look.ink);setHintTextColor(look.soft);setPadding(dp(18),dp(14),dp(18),dp(14));background=null
    inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-   setOnFocusChangeListener{_,has->shell.foreground=if(has)GradientDrawable().apply{setColor(0);cornerRadius=dp(22).toFloat();setStroke(dp(2),look.accent)} else null}
+   setOnFocusChangeListener{_,has->shell.foreground=if(has)GradientDrawable().apply{setColor(0);cornerRadius=dp(26).toFloat();setStroke(dp(2),look.accent)} else null}
   },LinearLayout.LayoutParams(-1,-2))
   val shownRows=previewRows()
   val board=MiniBoard(this,38,shownRows);hero=board;worn=""
   shell.addView(FrameLayout(this).apply{
+   clipToOutline=true;background=round(0,dp(18));outlineProvider=object:ViewOutlineProvider(){override fun getOutline(v:View,o:android.graphics.Outline){o.setRoundRect(0,0,v.width,v.height,dp(18).toFloat())}}
    addView(board)
    addView(View(context).apply{
     heroTap=this;background=look.ripple(ColorDrawable(0));contentDescription="Đổi giao diện bàn phím";accessibilityDelegate=Look.role("android.widget.Button")
     setOnClickListener{go("theme")}
    },FrameLayout.LayoutParams(-1,dp(38*shownRows.size+15)))
-  },LinearLayout.LayoutParams(-1,-2))
-  body.addView(shell,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
+  },LinearLayout.LayoutParams(-1,-2).apply{marginStart=dp(10);marginEnd=dp(10)})
+  // Đổi giao diện ngay tại đây, không phải vào trang con.
+  skins=FrameLayout(this).also{shell.addView(it,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(10),dp(10),dp(10),dp(10))})};quick=-1
+  body.addView(shell,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  body.addView(LinearLayout(this).apply{
+   gravity=Gravity.CENTER_VERTICAL;setPadding(dp(18),dp(16),dp(14),dp(16));contentDescription="$GUIDE, tập từng thao tác ngay trên bàn phím"
+   background=RippleDrawable(ColorStateList.valueOf(0x33ffffff),GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff16988c.toInt(),0xff00706a.toInt(),0xff0a4a63.toInt())).apply{cornerRadius=dp(24).toFloat()},round(-1,dp(24)))
+   addView(LinearLayout(context).apply{
+    orientation=LinearLayout.VERTICAL
+    addView(look.label(GUIDE,18f,-1,true));addView(look.label("Vuốt để xóa, gọi điện, làm toán… tập ngay trên bàn phím",14f,0xd9ffffff.toInt()).apply{setLineSpacing(0f,1.1f)},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(3)})
+   },LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(14)})
+   addView(look.label("Tập thử",15f,0xff00645f.toInt(),true).apply{gravity=Gravity.CENTER;background=round(-1,dp(21));setPadding(dp(18),0,dp(18),0)},LinearLayout.LayoutParams(-2,dp(42)))
+   accessibilityDelegate=Look.role("android.widget.Button");setOnClickListener{relearn()}
+  },LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
+  for((part,list) in groups.groupBy{it.part}.toSortedMap(compareBy{listOf("Bàn phím","Gõ chữ","Dữ liệu của bạn","Trợ giúp").indexOf(it)})){
+   val big=if(part=="Bàn phím")list.take(4) else emptyList()
+   if(big.isNotEmpty()){
+    title(body,part)
+    for(pair in big.chunked(2))body.addView(LinearLayout(this).apply{for((n,g) in pair.withIndex()){
+     val now=look.label("",13.5f,look.soft).apply{maxLines=2;minLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
+     val tile=LinearLayout(context).apply{
+      orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(14),dp(12),dp(12));background=look.ripple(round(look.card,dp(24)))
+      addView(cap(g.icon,42,g.tone));addView(look.label(g.name,16f,look.ink,true).apply{maxLines=2},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)});addView(now,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(2)})
+      accessibilityDelegate=Look.role("android.widget.Button");setOnClickListener{searched=false;query="";go(g.id)}
+     }
+     addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{if(n==0)marginEnd=dp(5) else marginStart=dp(5)});rows.add(Triple(g,tile,now))
+    }},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+   }
+   val c=Card(body,if(big.isEmpty())part else "")
+   for(g in list-big.toSet()){
+    val now=look.note("").apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
+    val row=LinearLayout(this).apply{
+     gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(68);setPadding(dp(14),dp(11),dp(12),dp(11));background=look.ripple(ColorDrawable(look.card))
+     addView(cap(g.icon,40,g.tone))
+     addView(LinearLayout(context).apply{
+      orientation=LinearLayout.VERTICAL;addView(look.label(g.name,16.5f,look.ink,true));addView(now,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(1)})
+     },LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(14)})
+     addView(chevron());accessibilityDelegate=Look.role("android.widget.Button");setOnClickListener{searched=false;query="";go(g.id)}
+    }
+    c.add(row,68);rows.add(Triple(g,row,now))
+   }
+  }
   // Chỉ giới thiệu ứng dụng khác khi bàn phím đã dùng được. Nút tải mở trang tải bằng trình duyệt.
   appSlot=FrameLayout(this).also{body.addView(it,LinearLayout.LayoutParams(-1,-2))}
   drawStatus(true)
-  for((part,list) in groups.groupBy{it.part}){
-   val c=Card(body,part)
-   fun line(icon:Int,name:String,note:TextView,f:()->Unit)=LinearLayout(this).apply{
-    gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(66);setPadding(dp(14),dp(11),dp(12),dp(11));background=look.ripple(ColorDrawable(look.card))
-    addView(cap(icon,40))
-    addView(LinearLayout(context).apply{
-     orientation=LinearLayout.VERTICAL;addView(look.label(name,16.5f,look.ink,true));addView(note,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(1)})
-    },LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(14)})
-    addView(chevron());accessibilityDelegate=Look.role("android.widget.Button");setOnClickListener{f()}
-    c.add(this,68)
-   }
-   if(part=="Trợ giúp")line(R.drawable.g_guide,GUIDE,look.note("Làm thử từng thao tác ngay trên bàn phím")){relearn()}
-   for(g in list){val now=look.note("");rows.add(Triple(g,line(g.icon,g.name,now){searched=false;query="";go(g.id)},now))}
-  }
   sync()
  }
  /** Ghi lại giá trị đang dùng của từng nhóm, chỉ vẽ lại bàn phím thu nhỏ khi giao diện thật sự đổi. */
  private fun sync(){
+  int("skin",2).let{k->if(k!=quick)skins?.run{quick=k;removeAllViews();addView(Segment(look,"Giao diện",SKINS,k){i,_->if(p.getInt("skin",0)!=i){quick=i;p.edit().putInt("skin",i).apply();if(built=="theme" || built=="keys" || built=="look")reload();sync()}})}}
   for((g,_,now) in rows)g.now().let{if(now.text.toString()!=it)now.text=it}
-  val look=listOf("skin","berryStyle","shape","gapX","gapY","clear","photoFocus","glassStyle","frost","bend","rim","spring","glassDynamic").joinToString{"${p.all[it]}"}+p.getBoolean("photo",false)+Photo.exists(this)+night+previewRows().size
+  val look=listOf("skin","shape","gapX","gapY","clear","photoFocus","glassStyle","frost","bend","rim","spring","glassDynamic").joinToString{"${p.all[it]}"}+p.getBoolean("photo",false)+Photo.exists(this)+night+previewRows().size
   if(look==worn)return
   worn=look
   // Lần đầu: để danh sách hiện ra trước, bàn phím thu nhỏ vẽ ngay sau đó.
@@ -537,7 +633,7 @@ class Settings:Activity(){
   if(first)stage.postDelayed({if(!isDestroyed && board===hero){board.show(Skin.of(this));board.appear()}},90) else board.show(Skin.of(this))
  }
  private fun mark(){
-  for((g,row,_) in rows){val on=wide && g.id==shown();row.background=look.ripple(ColorDrawable(if(on)look.tint else look.card));row.isSelected=on}
+  for((g,row,_) in rows){val on=wide && g.id==shown();row.background=look.ripple(if(row.orientation==LinearLayout.VERTICAL)round(if(on)look.tint else look.card,dp(24)) else ColorDrawable(if(on)look.tint else look.card));row.isSelected=on}
  }
  /** Đang ở bước nào: 0 chưa bật, 1 đã bật nhưng chưa chọn, 2 đang dùng. */
  private fun current():Int{
@@ -608,9 +704,17 @@ class Settings:Activity(){
   val spell=on("spell");val learn=on("personal")
   Card(b,"Gợi ý").apply{
    toggle("spell","Gợi ý từ và tự sửa","Vuốt lên phím có gợi ý để chọn từ",true)
-   choice("hintPlace","Từ gợi ý hiện ở","Trên phím","Trên thanh","Cả hai",note="Thanh nằm phía trên bàn phím, cùng chỗ với thanh dán. Chạm một từ để chọn.",needs=spell)
+   choice("hintPlace","Từ gợi ý hiện ở","Trên phím","Trên thanh","Cả hai","Ẩn",note="Thanh nằm phía trên bàn phím, cùng chỗ với thanh dán. Chọn Ẩn thì không hiện từ gợi ý nào, chữ gõ sai vẫn được tự sửa.",needs=spell)
    toggle("phrase","Gợi ý cả cụm","Thêm tối đa bốn chữ sau từ gợi ý khi đủ chắc chắn",true,spell)
    toggle("enTips","Gợi ý từ tiếng Anh","Hiện khi nhận ra bạn đang gõ tiếng Anh",true,spell)
+  }
+  Card(b,"Gợi ý thông minh").apply{
+   toggle("faces","Gợi ý emoji khi gõ :))","Gõ :)) hoặc :v, :(, <3 thì hiện vài emoji để chọn, kể cả khi thanh công cụ đang tắt",true)
+   toggle("wordIcons","Gợi ý emoji theo từ","Gõ sinh nhật, cà phê, cảm ơn thì có emoji hợp nghĩa trong dải từ gợi ý. Cần đặt Từ gợi ý hiện ở trên thanh hoặc cả hai",true)
+   toggle("calc","Tính nhanh khi gõ phép tính","Gõ 25*4 là hiện 100, gõ 250k x 3 là hiện 750k. Chạm để chèn vào",true)
+   toggle("tails","Gợi ý đuôi email và trang web","Gõ tên trong ô email thì hiện @gmail.com, gõ tên trang thì hiện .com, .vn, .com.vn để chạm chèn vào. Địa chỉ bạn hay gõ cũng hiện, giữ vào để quên",true)
+   toggle("quick","Gợi ý thông tin hay dùng và chữ tắt","Gõ vài ký tự đầu của số điện thoại, địa chỉ nhà, hoặc gõ đúng chữ tắt thì hiện nội dung để chạm chèn vào. Nhập ở trang Mẫu câu",true)
+   toggle("lineTone","Gợi ý thêm dấu cả câu","Gõ không dấu từ ba từ trở lên thì hiện nút Thêm dấu. Chạm mới đổi, bấm xóa ngay sau đó để trả lại",true)
   }
   Card(b,"Tự sửa").choice("level","Mức tự sửa","Khi chắc chắn","Tắt","Mạnh tay",note="Sửa khi bấm dấu cách. Bấm xóa ngay sau đó để lấy lại chữ cũ.",order=listOf(1,0,2),needs=spell)
   Card(b,"Dấu câu và viết hoa").apply{
@@ -623,6 +727,7 @@ class Settings:Activity(){
    toggle("personal","Học theo thói quen của bạn","Kho từ Zenboard được mã hóa trên máy.",true)
    toggle("kinds","Phân biệt ứng dụng khi học","Tắt để dùng chung gợi ý cho tất cả ứng dụng",true,learn)
    toggle("perApp","Gợi ý riêng từng ứng dụng","Chỉ dùng mã ứng dụng rút gọn trên máy. Tắt để dùng chung theo nhóm.",true){learn() && p.getBoolean("kinds",true)}
+   toggle("adaptSize","Nới phím thường gõ nhầm","Dựa trên các lần tự sửa một chữ cái rồi gõ tiếp.",false,learn)
    button("Xóa các từ đã học",danger=true){ask("Xóa toàn bộ từ, cặp từ và địa chỉ đã học?","Không lấy lại được, trừ khi bạn có tệp sao lưu."){Personal.reset(this@Settings);getSharedPreferences("adapt",0).edit().clear().apply();say("Đã xóa")}}
   }
  }
@@ -769,40 +874,51 @@ class Settings:Activity(){
  private var queued=false
  /** Gộp các lần đổi trong cùng một khung hình, để kéo thanh trượt không giật. */
  private fun soon(){if(!queued){queued=true;stage.postOnAnimation{queued=false;if(!isDestroyed)refresh()}}}
+ /** Bàn phím mẫu ở đầu trang. Màn đủ cao thì nó đứng yên khi cuộn, để thấy ngay mọi thay đổi. */
+ private fun sample(at:Page):MiniBoard?{
+  if(probe!=null)return null
+  val board=MiniBoard(this,46,haptics=haptics).rounded(dp(22))
+  if(resources.configuration.screenHeightDp>=600)at.pin(board) else at.body.addView(board,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+  return board
+ }
+ /** Hiệu ứng bấm, hình dáng và khoảng cách phím. Chạm một hiệu ứng là bàn phím mẫu diễn ngay. */
+ private fun keyPage(at:Page){
+  val b=at.body;val board=sample(at)
+  hint(b,"Chạm bàn phím mẫu để thử hiệu ứng và độ rung.")
+  Card(b,"Hiệu ứng khi bấm").apply{
+   toggle("motion","Hiệu ứng mượt","Phím nhún, từ gợi ý bay lên, trang emoji trượt theo tay",true){refresh()}
+   picks("press","Kiểu hiệu ứng",PressLayer.names.mapIndexed{i,n->PRESS[i] to n},order=PressLayer.order,needs=on("motion")){refresh();board?.demo()}
+  }
+  val keys=Card(b,"Hình dáng và khoảng cách")
+  rest{keys.tiles("shape","Hình dáng nút",Skin.shapes.toList(),"",3,{Skin(int("skin",2),look.dark,null,.4f,.5f,it)},listOf("a b"),44){refresh()}}
+  rest{keys.slider("gapX","Khoảng cách ngang","",50,50){soon()}}
+  rest{keys.slider("gapY","Khoảng cách dọc","",50,50){soon()}}
+  rest{keys.slider("clear","Độ trong của nút","Càng cao càng thấy rõ nền. Có tác dụng khi dùng ảnh nền hoặc kiểu Kính lỏng.",40,needs={p.getInt("skin",0)==Skin.GLASS || p.getBoolean("photo",false)}){soon()}}
+  if(board!=null){refresh={board.show(Skin.of(this));gate();if(wide)sync()};refresh()}
+ }
+ private fun talking(b:LinearLayout){
+  demo(b,"Gõ bằng giọng nói")
+  Card(b,"Khi nói").choice("voiceStyle","Chữ hiện ra khi nói",*FlowCurve.names,note="Cần bật Hiệu ứng mượt trong mục Phím và hiệu ứng.",needs=on("motion"))
+  Card(b,"Cách dùng").apply{
+   text("Giữ phím !# có hình micro rồi nói. Nói “dấu chấm”, “dấu phẩy”, “xuống dòng” để thêm dấu. Chạm ABC để về bàn phím.")
+   text("Lần đầu máy sẽ hỏi quyền micro. Cho phép rồi giữ !# lần nữa.")
+  }
+ }
  private fun themes(at:Page){
   val b=at.body
-  val board=if(probe==null)MiniBoard(this,46,haptics=haptics).rounded(dp(20)) else null
-  if(board!=null){
-   // Đủ cao thì bàn phím mẫu đứng yên khi cuộn, để thấy ngay mọi thay đổi.
-   if(resources.configuration.screenHeightDp>=600)at.pin(board) else b.addView(board,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
-   hint(b,"Chạm bàn phím mẫu để thử hiệu ứng và độ rung.")
-  }
-  var shapes:()->Unit={}
-  fun skin(kind:Int,shape:Int)=Skin(kind,look.dark,null,.4f,.5f,shape)
-  Card(b,"Bộ giao diện").tiles("skin","Kiểu bàn phím",SKINS,"Ở kiểu Berry, vuốt xuống để xem ký hiệu hoặc giữ phím chữ để gõ ký hiệu phụ.",3,{skin(it,0)},listOf("z e n","|a b|"),34){refresh();shapes()}
-  Card(b,"Cử chỉ trên mọi giao diện").toggle("berrySwipe","Vuốt trên phím chữ","Trái để xóa từ, phải để lấy lại từng từ trong 20 giây, xuống để mở ký hiệu. Khi ẩn hàng số, vuốt trái từ dấu chấm để mở emoji.",true)
-  Card(b,"Berry").apply{
-   choice("berryStyle","Kiểu Berry","Cổ điển","Thanh kim loại",note="Thanh kim loại: phím tách rời, có thanh bạc giữa các hàng, số nhỏ ở góc hàng trên. Chọn Berry ở trên để dùng.",needs={int("skin",2)==Skin.BERRY}){refresh()}
-   toggle("berryPanels","Trượt chậm để mở bảng","Kéo từ 0,38 đến 0,65 giây. Sang phải mở mẫu câu, sang trái mở số. Vuốt nhanh để xóa hoặc khôi phục.",false,{p.getBoolean("berrySwipe",true)})
-   toggle("berryDigits","Hàng số riêng của Berry","Mặc định dùng bốn hàng như BlackBerry. VNI luôn có hàng số.",false)
-   toggle("berryShelf","Thanh công cụ Berry","Mẫu câu, emoji, cài đặt, chỉnh văn bản và bộ nhớ tạm.",true)
-  }
-  Card(b,"Samsung").toggle("dynamic","Dynamic","Lấy màu chủ đạo từ biểu tượng ứng dụng. Nếu không có màu phù hợp, dùng màu hệ thống. Tắt ảnh nền để sử dụng.",false,{int("skin",2)==Skin.SAMSUNG && !p.getBoolean("photo",false)}){refresh()}
+  val board=sample(at)
+  Card(b,"Bộ giao diện").tiles("skin","Kiểu bàn phím",SKINS,"Chỉ đổi vẻ ngoài, cách gõ và cử chỉ của ba kiểu như nhau.",3,{Skin(it,look.dark,null,.4f,.5f,0)},listOf("z e n","|a b|"),34){refresh()}
+  Card(b,"Samsung"){int("skin",2)==Skin.SAMSUNG}.toggle("dynamic","Dynamic","Lấy màu chủ đạo từ biểu tượng ứng dụng. Nếu không có màu phù hợp, dùng màu hệ thống. Tắt ảnh nền để sử dụng.",false,{!p.getBoolean("photo",false)}){refresh()}
+  Card(b,"Berry"){int("skin",2)==Skin.BERRY}.toggle("berryDigits","Hiện hàng số trên cùng","Tắt thì giống bàn phím BlackBerry: bốn hàng, số in nhỏ ở góc phím Q đến P, giữ phím để gõ số. VNI luôn có hàng số.",false){refresh()}
   val glass={int("skin",2)==Skin.GLASS}
-  Card(b,"Kính lỏng").apply{
-   choice("glassStyle","Chất kính","Crystal","Frosted","Obsidian",note="Trong sáng, mờ dịu hoặc đen khói. Chọn Kính lỏng ở trên để dùng.",needs=glass){refresh()}
-   toggle("glassDynamic","Dynamic trên kính","Phối màu theo biểu tượng ứng dụng khi không dùng ảnh nền.",false,{glass() && !p.getBoolean("photo",false)}){refresh()}
-   slider("frost","Độ mờ","",42,42,needs=glass){soon()}
-   slider("bend","Khúc xạ ở mép","",62,62,needs=glass){soon()}
-   slider("rim","Ánh viền","",58,58,needs=glass){soon()}
-   slider("spring","Đàn hồi","",55,55,needs=glass){soon()}
+  Card(b,"Kính lỏng",glass).apply{
+   choice("glassStyle","Chất kính","Crystal","Frosted","Obsidian",note="Trong sáng, mờ dịu hoặc đen khói."){refresh()}
+   toggle("glassDynamic","Dynamic trên kính","Phối màu theo biểu tượng ứng dụng khi không dùng ảnh nền.",false,{!p.getBoolean("photo",false)}){refresh()}
+   slider("frost","Độ mờ","",42,42){soon()}
+   slider("bend","Khúc xạ ở mép","",62,62){soon()}
+   slider("rim","Ánh viền","",58,58){soon()}
+   slider("spring","Đàn hồi","",55,55){soon()}
   }
-  Card(b,"Hiệu ứng khi bấm").choice("press","Kiểu hiệu ứng",*PressLayer.names,order=PressLayer.order,note="Cần bật Hiệu ứng mượt trong mục Rung và hiệu ứng.",needs=on("motion")){refresh();board?.demo()}
-  var keys:Card?=null
-  rest{keys=Card(b,"Nút").apply{shapes=tiles("shape","Hình dáng nút",Skin.shapes.toList(),"",3,{skin(int("skin",2),it)},listOf("a b"),44){refresh()}}}
-  rest{keys?.slider("gapX","Khoảng cách ngang","",50,50){soon()}}
-  rest{keys?.slider("gapY","Khoảng cách dọc","",50,50){soon()}}
-  rest{keys?.slider("clear","Độ trong của nút","Càng cao càng thấy rõ nền. Có tác dụng khi dùng ảnh nền hoặc kiểu Kính lỏng.",40,needs={p.getInt("skin",0)==Skin.GLASS || p.getBoolean("photo",false)}){soon()}}
   rest{Card(b,"Ảnh nền").apply{
    val has=Photo.exists(this@Settings)
    button(if(has && probe==null)"Đổi ảnh nền" else "Chọn ảnh nền","Ảnh được chép vào máy, không gửi đi đâu"){
@@ -825,8 +941,6 @@ class Settings:Activity(){
   }
   Card(b,"Tùy chỉnh phím").apply{
    toggle("layoutByApp","Bố cục riêng từng ứng dụng","Trong Chỉnh cỡ, chạm Kiểu để đổi bố cục. Lưu chiều cao, độ nâng và vị trí hai nửa riêng theo ứng dụng và màn hình.",false)
-   toggle("spaceSelect","Giữ Space để chọn chữ","Giữ rồi kéo để chọn. Tắt để giữ Space đổi kiểu gõ.",false)
-   toggle("adaptSize","Nới phím thường gõ nhầm","Dựa trên các lần tự sửa một chữ cái rồi gõ tiếp. Chỉ áp dụng khi bật học.",false)
    button("Xóa cỡ riêng từng ứng dụng"){ask("Xóa cỡ đã lưu theo ứng dụng?"){
     val e=p.edit();p.all.keys.filter{it.startsWith("app.")}.forEach{e.remove(it)};e.apply()
    }}
@@ -836,7 +950,7 @@ class Settings:Activity(){
    toggle("sideDigits","Cụm số 3 × 4","Chạm !# để mở bốn hàng. Nút 1234 đổi nhanh sang hàng số ngang.",false){gate()}
    toggle("leftPad","Đặt cụm số bên trái","Tắt để đặt số bên phải.",false,needs=on("sideDigits",false))
   }
-  Card(b,"Hàng số").toggle("hideDigits","Ẩn hàng số phía trên","Giữ phím q đến p để gõ số, hoặc chạm !#. Khi bật cử chỉ, vuốt trái từ dấu chấm để mở emoji. Khi gõ VNI thì hàng số luôn hiện vì cần để bỏ dấu.",needs={p.getInt("input",0)!=1}){if(wide)sync()}
+  Card(b,"Hàng số"){int("skin",2)!=Skin.BERRY}.toggle("hideDigits","Ẩn hàng số phía trên","Giữ phím q đến p để gõ số, hoặc chạm !#. Khi bật cử chỉ, vuốt trái từ dấu chấm để mở emoji. Khi gõ VNI thì hàng số luôn hiện vì cần để bỏ dấu.",needs={p.getInt("input",0)!=1}){if(wide)sync()}
   Card(b,"Khi mở máy ra").apply{
    val split={p.getInt("layoutOpen",0)==Fold.SPLIT}
    choice("layoutOpen","Bố cục khi mở",*OPEN,note="Chia đôi: mỗi nửa nằm sát một ngón cái."){Sizes.forget(p,Sizes.EDGE)}
@@ -858,14 +972,13 @@ class Settings:Activity(){
  /** Các nút ghim trên thanh công cụ: số thứ tự, mũi tên đổi chỗ, tối đa năm nút. */
  private fun toolbar(b:LinearLayout){
   val able=on("tools")
-  Card(b).apply{
-   toggle("tools","Cho phép mở thanh công cụ","Giữ dấu phẩy để mở. Giữ ABC hoặc !# để nói. Tùy chỉnh thao tác giữ phím cách trong Bố cục.",true)
-   toggle("faces","Gợi ý emoji khi gõ :))","Gõ :)) hoặc :v, :(, <3 thì hiện vài emoji để chọn, kể cả khi thanh công cụ đang tắt",true)
-   toggle("wordIcons","Gợi ý emoji theo từ","Gõ sinh nhật, cà phê, cảm ơn thì có emoji hợp nghĩa trong dải từ gợi ý. Cần đặt Từ gợi ý hiện ở trên thanh hoặc cả hai",true)
-   toggle("calc","Tính nhanh khi gõ phép tính","Gõ 25*4 là hiện 100, gõ 250k x 3 là hiện 750k. Chạm để chèn vào",true)
-   toggle("tails","Gợi ý đuôi email và trang web","Gõ tên trong ô email thì hiện @gmail.com, gõ tên trang thì hiện .com, .vn, .com.vn để chạm chèn vào. Địa chỉ bạn hay gõ cũng hiện, giữ vào để quên",true)
-   toggle("quick","Gợi ý thông tin hay dùng và chữ tắt","Gõ vài ký tự đầu của số điện thoại, địa chỉ nhà, hoặc gõ đúng chữ tắt thì hiện nội dung để chạm chèn vào. Nhập ở trang Mẫu câu",true)
-   toggle("lineTone","Gợi ý thêm dấu cả câu","Gõ không dấu từ ba từ trở lên thì hiện nút Thêm dấu. Chạm mới đổi, bấm xóa ngay sau đó để trả lại",true)
+  demo(b,"Xóa và lấy lại từ")
+  Card(b,"Cử chỉ").apply{
+   toggle("berrySwipe","Vuốt trên phím chữ","Trái để xóa từ, phải để lấy lại từng từ trong 20 giây, xuống để mở ký hiệu. Khi ẩn hàng số, vuốt trái từ dấu chấm để mở emoji.",true)
+   toggle("spaceSelect","Giữ Space để chọn chữ","Giữ rồi kéo để chọn. Tắt để giữ Space đổi kiểu gõ.",false)
+  }
+  Card(b,"Thanh công cụ").apply{
+   toggle("tools","Cho phép mở thanh công cụ","Giữ dấu phẩy để mở. Giữ lần nữa hoặc chạm × để ẩn.",true)
    choice("pickerMode","Nút đổi bàn phím","Tự động","Luôn hiện","Ẩn",note="Tự động: ẩn khi phát hiện nút đổi bàn phím của hệ thống.",order=listOf(2,0,1),needs=able)
   }
   if(probe!=null){Card(b,"Nút đang ghim").button("Thứ tự các nút trên thanh","Ghim, bỏ ghim, sắp xếp tối đa năm nút"){};return}
@@ -905,18 +1018,8 @@ class Settings:Activity(){
   val feel:(View)->Unit={haptics.play(it,p.getInt("vibeLevel",0),p.getInt("vibeStyle",0),Haptics.Event.KEY)}
   Card(b,"Âm phím").apply{
    toggle("keySounds","Âm thanh khi gõ","Tắt trong ô riêng tư và khi máy ở chế độ im lặng hoặc rung.",false){samples.prepare(it);gate()}
-   button("Chọn âm phím","Chạm để nghe thử và chọn một trong 10 âm"){
-    val box=LinearLayout(this@Settings).apply{orientation=LinearLayout.VERTICAL}
-    val group=RadioGroup(this@Settings)
-    KeySounds.names.forEachIndexed{i,name->
-     group.addView(RadioButton(this@Settings).apply{
-      id=View.generateViewId();text=name;setTextColor(look.ink);isChecked=i==p.getInt("keySound",0);minimumHeight=dp(48)
-      setOnClickListener{p.edit().putInt("keySound",i).apply();samples.prepare(true)}
-     },RadioGroup.LayoutParams(-1,-2))
-    }
-    box.addView(group,-1,-2)
-    Sheet(look,"Chọn âm phím","Âm thử tuân theo chế độ âm thanh của máy.").add(box).button("Xong",true).show()
-   }
+   val heard:()->Unit={if(!p.getBoolean("keySounds",false))say("Đang nghe thử. Bật Âm thanh khi gõ để dùng.");samples.prepare(true)}
+   picks("keySound","Chọn âm phím",KeySounds.kits.mapIndexed{i,k->SOUND[i] to k.name},"Chạm để nghe thử. Đàn piano: mỗi phím một nốt, từ Z trầm lên P cao, hàng số là phím đen.",listOf(10,11,12,13)+(0..9),2,changed=heard)
    slider("keyVolume","Âm lượng","",35,35){samples.prepare(true)}
   }
   Card(b,"Rung").apply{
@@ -924,11 +1027,11 @@ class Settings:Activity(){
    choice("vibeLevel","Độ rung","Theo máy","Nhẹ","Vừa","Mạnh",note="Chạm vào từng nút để cảm nhận ngay.",needs=on("vibe"),changed=feel)
    choice("vibeStyle","Kiểu rung","Rõ phím","Gọn","Êm",note="Có tác dụng khi độ rung là Nhẹ, Vừa hoặc Mạnh.",needs={p.getBoolean("vibe",true) && p.getInt("vibeLevel",0)>0},changed=feel)
   }
-  Card(b,"Chuyển động").toggle("motion","Hiệu ứng mượt","Phím nhún, từ gợi ý bay lên, trang emoji trượt theo tay",true)
  }
 
  // ----- Dữ liệu của bạn -----
  private fun clipboard(b:LinearLayout){
+  demo(b,"Bộ nhớ tạm")
   val history=on("history",false)
   Card(b,"Lịch sử sao chép").apply{
    toggle("history","Lưu những gì đã sao chép","Chỉ đọc khi mở bàn phím ở ô nhập thông thường")
@@ -1057,7 +1160,7 @@ class Settings:Activity(){
    text("Muốn sửa dấu chữ đã viết thì đặt con trỏ ngay sau chữ đó rồi gõ thêm dấu.")
   }
   Card(b,"Quyền riêng tư và giấy phép").apply{
-   text("Zenboard xử lý chữ trên máy. Khi bạn bấm Kiểm tra cập nhật, ứng dụng hỏi GitHub về bản phát hành mới nhất. Không gửi chữ đã gõ hay dữ liệu học. Riêng nói để gõ dùng bộ nhận giọng nói của máy, bộ đó có thể gửi âm thanh lên máy chủ của hãng.")
+   text("Zenboard xử lý chữ trên máy. Khi bạn bấm Kiểm tra cập nhật, ứng dụng hỏi GitHub về bản phát hành mới nhất. Không gửi chữ đã gõ hay dữ liệu học. Khi nói để gõ, Zenboard nghe ngay trên máy và không lưu âm thanh. Nếu bạn đổi sang bộ nghe của điện thoại, bộ đó có thể gửi âm thanh lên máy chủ của hãng.")
    button("Mã nguồn mở đã dùng"){
     val s="VietTelex, MIT © 2026 Phil Trinh: bộ xử lý Telex, chọn phím khi chạm lệch, dữ liệu emoji.\n\nEmoji: Unicode CLDR, Unicode License v3.\n\n"+runCatching{assets.open("LICENSES-data.txt").bufferedReader().use{it.readText()}}.getOrDefault("")
     Sheet(look,"Mã nguồn mở đã dùng").add(look.label(s,14.5f,look.soft).apply{setLineSpacing(0f,1.14f)}).button("Đóng").show()
@@ -1068,6 +1171,9 @@ class Settings:Activity(){
   const val PICK=7;const val SAVE=8;const val LOAD=9
 
   const val FIND="find"
+  /** Hình nhỏ của từng hiệu ứng bấm và từng âm phím, theo số đã lưu. */
+  private val PRESS=listOf("👇","🏀","🕳️","💡","🌊","✨","🌈","💬","🚫","🎆","💖","🎈","🌸","⚡","🖋️","🌠","🎼","❄️","🔥")
+  private val SOUND=listOf("🚪","⌨️","🥁","🥂","🎰","🖊️","💧","📠","🧽","💎","📱","🎹","🦆","💨")
   const val GUIDE="Hướng dẫn sử dụng"
   val SKINS=listOf("Samsung","Berry","Kính lỏng")
   val OPEN=Fold.OPEN

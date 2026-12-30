@@ -24,3 +24,11 @@ Phần tần suất tiếng Anh:
 
 emoji.bin: VietTelex, từ Unicode emoji-test và CLDR, Unicode License v3, xem LICENSE-Unicode.txt
 
+
+libzengiong.so, vi.tzf: tinyasr, github.com/dkaraush/tinyasr, Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Mô hình huấn luyện chủ yếu từ YODAS v3 (ESPnet, CC BY 3.0). libzengiong.so là phần nối viết cho Zenboard, dùng thư viện jni và libc của Rust (MIT hoặc Apache 2.0).
+silero_vad.onnx: Silero VAD, github.com/snakers4/silero-vad, MIT, Copyright (c) 2020-present Silero Team
+
+Âm phím key_dan_*: Salamander Grand Piano V2 của Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), lấy từ github.com/Tonejs/audio, đã cắt ngắn, trộn một kênh và chỉnh độ to.
+Âm phím key_vit_*: Freesound 515408 (Tabby Gus.) và 607226 (D4XX), CC0 1.0.
+Âm phím key_ram_*: Freesound 787755 (Sadiquecat), 803574, 803576, 803696, 803697 (anndszjuvupftbim), CC0 1.0.
+Các âm phím còn lại, gồm key_cach_*, do Zenboard tự tạo bằng phép tính, không lấy từ hệ điều hành hay ứng dụng nào.

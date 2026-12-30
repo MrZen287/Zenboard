@@ -9,7 +9,7 @@ android {
     else if (preview) applicationIdSuffix '.preview'
     manifestPlaceholders = [imeName: project.hasProperty('dynamicTest') ? 'Zenboard Dynamic' : project.hasProperty('sideTest') ? 'Zenboard Test' : 'Zenboard']
  }
- defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 55; versionName '0.9.16' }
+ defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 57; versionName '0.9.18' }
  // Mọi bản cài được đều ký bằng một khóa phát hành, đọc từ biến môi trường ngoài mã nguồn.
  signingConfigs {
     if (System.getenv('ZEN_STORE')) {
@@ -21,6 +21,9 @@ android {
        }
     }
  }
+ // Mô hình để nguyên không nén, bộ nghe đọc thẳng trong APK.
+ androidResources { noCompress 'tzf', 'onnx' }
+ sourceSets { main { assets.srcDirs 'src/main/assets', 'build/giong' } }
  buildTypes {
     debug { signingConfig System.getenv('ZEN_STORE') ? signingConfigs.production : null }
     release {
@@ -30,6 +33,26 @@ android {
  }
 }
 dependencies { implementation 'androidx.autofill:autofill:1.1.0' }
+
+// Mô hình tiếng Việt của tinyasr (Apache 2.0) quá nặng để cất trong kho mã, tải về một lần rồi kiểm SHA-256.
+tasks.register('moHinhGiong') {
+    def ghim = 'c2e03f26442ab2e4b9e14c3919a85eede2f86d84'
+    def can = ['vi.tzf': '6c4f2ad58ad6444bae8c636c98d0ed6ef8305f266bac5769d948dcb366ade31f', 'silero_vad.onnx': 'f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31']
+    def noi = layout.buildDirectory.dir('giong').get().asFile
+    doLast {
+        def bam = { File f -> f.withInputStream { s -> def d = java.security.MessageDigest.getInstance('SHA-256'); s.eachByte(65536) { b, n -> d.update(b, 0, n) }; d.digest().encodeHex().toString() } }
+        noi.mkdirs()
+        can.each { ten, ma ->
+            def f = new File(noi, ten)
+            if (f.exists() && bam(f) == ma) return
+            def tam = new File(temporaryDir, ten)
+            new java.util.zip.GZIPInputStream(new URI("https://raw.githubusercontent.com/dkaraush/tinyasr/$ghim/models/${ten}.gz").toURL().openStream()).withCloseable { v -> tam.withOutputStream { it << v } }
+            if (bam(tam) != ma) throw new GradleException("Sai SHA-256: $ten")
+            java.nio.file.Files.move(tam.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'moHinhGiong' }
 
 tasks.register('testViet', JavaExec) {
     dependsOn 'compileDebugKotlin'
