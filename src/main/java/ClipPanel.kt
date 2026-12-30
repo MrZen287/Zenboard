@@ -8,7 +8,7 @@ import android.view.*
 import android.widget.*
 
 class ClipPanel(
- private val ctx:Context,private val close:()->Unit,private val paste:(Entry)->Unit,
+ private val ctx:Context,private val close:()->Unit,private val paste:(Entry,View)->Unit,
  private val systemPaste:()->Unit,private val dark:Boolean
 ):LinearLayout(ctx){
  private fun dp(n:Int)=ctx.dp(n)
@@ -51,7 +51,7 @@ class ClipPanel(
    numColumns=when{resources.configuration.screenWidthDp>=840->4;resources.configuration.screenWidthDp>=600->3;else->2}
    horizontalSpacing=dp(6);verticalSpacing=dp(6)
    this.adapter=this@ClipPanel.adapter
-   setOnItemClickListener{_,_,i,_->if(selected.isEmpty())paste(entries[i]) else toggle(entries[i])}
+   setOnItemClickListener{_,item,i,_->if(selected.isEmpty())paste(entries[i],item) else toggle(entries[i])}
    setOnItemLongClickListener{_,_,i,_->toggle(entries[i]);true}
   }
   val empty=TextView(ctx).apply{

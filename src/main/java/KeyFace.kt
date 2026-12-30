@@ -78,7 +78,16 @@ class KeyFace(ctx:Context,private val symbol:String,private val darkMode:Boolean
   }
  var label=""
   set(value){field=value;contentDescription=value}
+ private var veil=1f
+ /** Làm nhạt chữ trên phím, nền phím giữ nguyên. */
+ fun fade(alpha:Float){if(alpha!=veil){veil=alpha;invalidate()}}
  override fun onDraw(c:Canvas){
+  if(veil>=1f){face(c);return}
+  val at=c.saveLayerAlpha(scrollX.toFloat(),scrollY.toFloat(),(scrollX+width).toFloat(),(scrollY+height).toFloat(),(255*veil).toInt().coerceIn(0,255))
+  face(c)
+  c.restoreToCount(at)
+ }
+ private fun face(c:Canvas){
   if(symbol=="close"){
    drawClose(c,ink,scrollX+width/2f,scrollY+height/2f,minOf(15f*resources.displayMetrics.density,width*.44f,height*.44f),darkMode,if(isPressed)1f else 0f)
    return

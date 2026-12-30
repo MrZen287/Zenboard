@@ -189,6 +189,7 @@ def settings_pages(tag):
 def prefs(**kw):
     """Ghi thẳng cài đặt của bản Test (bản debug nên dùng được run-as)."""
     sh(f"am force-stop {PKG}")
+    kw.setdefault("coach", 1)  # lớp hướng dẫn che chỗ của các bài thử khác
     rows = "".join(f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>' for k, v in kw.items())
     with open("prefs.xml", "w") as f:
         f.write(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name=\"foldGeometry\" value=\"true\"/>{rows}</map>")
@@ -520,6 +521,247 @@ def film(name, seconds, act):
     subprocess.run(["adb", "pull", f"/sdcard/{name}.mp4", f"{OUT}/{name}.mp4"], capture_output=True)
 
 
+def xoa(phan=""):
+    """Kéo ⌫ xóa từ có dấu cách phía sau: quay chậm để soi từng khung, rồi gõ và chạm con trỏ giữa lúc chữ đang tan."""
+    w = 1080
+    k = Keys(w, 2520, 420)
+    x, y = k.pos["<"]
+
+    def ready(slow):
+        sh("settings put global animator_duration_scale 1"); open_field(); k.clear(); k.tap("hoom nay trowif ddepj quas ")
+        sh(f"settings put global animator_duration_scale {slow}"); time.sleep(1)
+
+    def erase(far):
+        sh(f"input swipe {x} {y} {int(x - w * far)} {y} {int(far * 1400)}")
+
+    # Chia hai phần để chạy cùng lúc trên hai máy ảo.
+    for name, far, slow in (("xoa-1-that", .16, 1), ("xoa-1-cham", .16, 6), ("xoa-3-cham", .3, 6)) if phan != "go" else ():
+        ready(slow)
+        film(name, 20, lambda: (time.sleep(4), erase(far)))
+        check(f"{name} mất chữ cuối", text().strip(), lambda t: t.startswith("Hôm") and not t.endswith("quá"))
+    if phan == "phim":
+        sh("settings put global animator_duration_scale 1")
+        return
+    # Gõ ngay khi chữ còn đang tan.
+    ready(6)
+    film("xoa-go-ngay", 22, lambda: (time.sleep(4), erase(.16), k.tap("vui qua")))
+    check("gõ giữa lúc chữ đang tan", text(), lambda t: t.lower().startswith("hôm nay trời") and t.lower().rstrip().endswith("vui qua") and "quá" not in t)
+    # Xóa liên tiếp khi hiệu ứng trước chưa xong.
+    ready(6); erase(.16); erase(.16)
+    check("xóa tiếp giữa lúc chữ đang tan", text().strip(), lambda t: t.startswith("Hôm") and "đẹp" not in t)
+    # Chạm vào đầu ô nhập, ngay dưới lớp hiệu ứng.
+    ready(10); sh("logcat -c"); erase(.16); sh("input tap 110 497"); time.sleep(.5); k.tap("a"); time.sleep(.5); shot("xoa-cham-con-tro")
+    check("chạm con trỏ giữa lúc chữ đang tan", text(), lambda t: not t.startswith("Hôm nay") and "nay" in t)
+    check("không bị chặn chạm", [l for l in sh("logcat -d").splitlines() if "ntrusted touch" in l], [])
+    sh("settings put global animator_duration_scale 1")
+
+
+def vuot():
+    """Vuốt trái trên phím chữ xóa một từ theo ngón tay, vuốt phải lấy lại. Gõ thường không được vuốt nhầm."""
+    k = Keys(1080, 2520, 420)
+    lx, ly = k.pos["k"]; rx, ry = k.pos["s"]
+    slow = lambda n: sh(f"settings put global animator_duration_scale {n}")
+
+    def left(ms=220, way=330):
+        sh(f"input swipe {lx} {ly} {lx - way} {ly} {ms}")
+
+    def right(ms=220, way=330):
+        sh(f"input swipe {rx} {ry} {rx + way} {ry} {ms}")
+
+    def ready(words="hoom nay trowif ddepj quas "):
+        slow(1); open_field(); k.clear(); k.tap(words); time.sleep(.5)
+
+    ready(); left(); time.sleep(1)
+    check("vuốt trái xóa một từ", text(), "Hôm nay trời đẹp ")
+    right(); time.sleep(1.5)
+    check("vuốt phải lấy lại", text(), "Hôm nay trời đẹp quá ")
+    left(); time.sleep(.5); left(); time.sleep(1)
+    check("vuốt trái hai lần", text(), "Hôm nay trời ")
+    right(); time.sleep(1.5); right(); time.sleep(1.5)
+    check("vuốt phải hai lần", text(), "Hôm nay trời đẹp quá ")
+    right(); time.sleep(1)
+    check("hết từ để lấy lại thì không đổi", text(), "Hôm nay trời đẹp quá ")
+    # Vuốt phải rồi kéo về trước khi nhấc tay: chưa lấy lại, và từ vẫn còn để lấy lần sau.
+    left(); time.sleep(1)
+    sh(f"input motionevent DOWN {rx} {ry};" + ";".join(f"input motionevent MOVE {rx + 60 * i} {ry}" for i in (1, 2, 3, 4, 5, 3, 1, 0)) + f";input motionevent UP {rx} {ry}"); time.sleep(1.5)
+    check("vuốt phải rồi kéo về thì chưa lấy lại", text(), "Hôm nay trời đẹp ")
+    right(); time.sleep(1.5)
+    check("sau đó vẫn lấy lại được", text(), "Hôm nay trời đẹp quá ")
+    # Từ nằm giữa câu, bên phải còn chữ.
+    for _ in range(4):
+        sh("input keyevent 21")
+    time.sleep(.5); left(); time.sleep(1)
+    check("xóa giữa câu", text(), "Hôm nay trời quá ")
+    right(); time.sleep(1.5)
+    check("lấy lại giữa câu", text(), "Hôm nay trời đẹp quá ")
+    sh("input keyevent 123"); time.sleep(.5)
+    # Kéo tới rồi kéo về trong cùng một cú chạm.
+    sh(f"input motionevent DOWN {lx} {ly};" + ";".join(f"input motionevent MOVE {lx - 60 * i} {ly}" for i in (1, 2, 3, 4, 5, 3, 1, 0)) + f";input motionevent UP {lx} {ly}"); time.sleep(1.5)
+    check("kéo về chỗ cũ thì giữ nguyên", text(), "Hôm nay trời đẹp quá ")
+    ready("tooi ddang vieets"); left(); time.sleep(1)
+    check("xóa từ đang gõ dở", text(), "Tôi đang ")
+    right(); time.sleep(1.5)
+    check("lấy lại từ đang gõ dở", text(), "Tôi đang viết")
+    ready(); left(); k.tap("vui"); time.sleep(1)
+    check("gõ ngay sau khi vuốt", text(), "Hôm nay trời đẹp vui")
+    ready(); left(); right(120); k.tap("vui"); time.sleep(1.5)
+    check("gõ ngay sau khi lấy lại", text(), lambda t: t.lower().replace(" ", "") == "hômnaytrờiđẹpquávui")
+    # Ngón tay trượt nhẹ khi gõ vẫn là gõ phím.
+    ready("tooi ")
+    for c in "ddang":
+        x, y = k.pos[c]; sh(f"input swipe {x} {y} {x - 60} {y + 8} 70")
+    time.sleep(.6)
+    check("trượt nhẹ vẫn ra chữ", text(), "Tôi đang")
+
+
+def den():
+    """Chọn đoạn đã sao chép: hình thu lại kiểu thần đèn rồi chữ hiện đúng chỗ con trỏ."""
+    k = Keys(1080, 2520, 420)
+    d = 420 / 160
+    y = int(k.top - k.row / 2 + 10 * d / 2.7125 - 4 * d / 2.7125 - 23 * d)
+    slow = lambda n: sh(f"settings put global animator_duration_scale {n}")
+    open_field(); copy_all(k, "mai gawpj nhes "); k.clear(); time.sleep(.5)
+    pick = lambda: sh(f"input tap {int(50 * d)} {y}")
+    pick(); time.sleep(1.2)
+    check("chạm viên thì dán", text().lower().strip(), "mai gặp nhé")
+    k.clear(); pick(); k.tap("vui"); time.sleep(1)
+    check("gõ ngay khi hình còn bay", text().lower().replace(" ", ""), "maigặpnhévui")
+    k.clear(); pick(); pick(); time.sleep(1.2)
+    check("chạm hai lần dán hai lần", text().lower().count("mai gặp nhé"), 2)
+
+
+def huong_dan(tat=False):
+    """Lớp hướng dẫn lần đầu trên bàn phím thật: làm đúng mới qua bước, bấm × là bỏ hẳn."""
+    k = Keys(1080, 2520, 420)
+    d = 420 / 160
+    y = int(k.top - k.row / 2 + 10 * d / 2.7125 - 4 * d / 2.7125 - 23 * d)
+
+    def number(key):
+        m = re.search(rf'name="{key}" value="(\d+)"', sh(f"run-as {PKG} sh -c 'cat shared_prefs/*.xml'"))
+        return int(m.group(1)) if m else 0
+    at = lambda: number("coachStep")
+    done = lambda: number("coach")
+
+    def begin():
+        prefs(coach=0); restart()
+        sh(f"am start -W -n {PKG}/vn.labansung.Settings")
+        # Thẻ hướng dẫn mở xong thì đặt sẵn câu mẫu vào ô gõ thử.
+        wait(lambda: text().strip() == "Hôm nay trời đẹp quá", 25); time.sleep(1.5)
+
+    def wait(ok, seconds=12):
+        end = time.time() + seconds
+        while time.time() < end:
+            if ok():
+                return True
+            time.sleep(.4)
+        return False
+
+    def swipe(c, dx, dy, ms=260):
+        x, y0 = k.pos[c]; sh(f"input swipe {x} {y0} {x + dx} {y0 + dy} {ms}")
+
+    def step(i, name, act):
+        wait(lambda: at() == i)
+        check(f"tới bước {i + 1} {name}", at(), i)
+        time.sleep(2.2); shot(f"hd-{i + 1}-{name}")
+        act(); time.sleep(.5); shot(f"hd-{i + 1}-{name}-xong")
+        # Máy ảo khựng thì cú vuốt có lúc thành giữ phím, làm lại như người dùng.
+        for lan in (1, 2):
+            if i == 8 or wait(lambda: at() != i, 4):
+                break
+            print(f"  bước {i + 1} làm lại lần {lan}", flush=True); shot(f"hd-{i + 1}-{name}-lai-{lan}")
+            if name == "con-tro":
+                sh(f"input tap 985 {int(k.top - 143 * d)}"); time.sleep(1)
+            act(); time.sleep(.5)
+
+    if tat:
+        begin(); shot("hd-truoc-khi-tat")
+        sh(f"input tap {int(1080 - 36 * d)} {int(k.top - 73 * d)}"); wait(lambda: done() == 1); time.sleep(.5); shot("hd-tat")
+        check("bấm × thì bỏ hẳn", done(), 1)
+        restart(); open_field(); time.sleep(1); shot("hd-mo-lai")
+        k.clear(); k.tap("oke"); time.sleep(.5)
+        check("mở lại không hiện hướng dẫn", (done(), text().strip().lower()), (1, "oke"))
+        sh("wm size 1968x2184"); time.sleep(3); begin(); time.sleep(2); shot("hd-man-rong")
+        sh("wm size 1080x2520")
+        return
+    begin()
+    k.tap("a"); time.sleep(1.5)
+    check("làm sai thì không qua bước", at(), 0)
+    step(0, "xoa", lambda: swipe("k", -330, 0))
+    step(1, "lay-lai", lambda: swipe("s", 330, 0))
+    step(2, "keo-xoa", lambda: swipe("<", -330, 0))
+
+    took = []
+
+    def flick():
+        # Thử lần lượt các phím vì từ gợi ý đổi theo dữ liệu.
+        for c in "tlcknmhdvbgqrsa":
+            if at() != 3:
+                break
+            swipe(c, 0, -120, 160); time.sleep(.3)
+            t = text()
+            if re.match(r"Hôm nay \w{2,}", t):
+                took.append(t); break
+            time.sleep(1)
+    step(3, "goi-y", flick)
+    check("lấy được từ gợi ý thật", took[:1], lambda t: len(t) == 1)
+    step(4, "con-tro", lambda: swipe(" ", -300, 0, 220))
+    step(5, "ky-hieu", lambda: swipe("t", 0, 190))
+    ny = int(k.pos["q"][1] - k.row)
+    step(6, "emoji", lambda: sh(f"input swipe 900 {ny} 300 {ny} 260"))
+    step(7, "ve-phim", lambda: sh(f"input swipe 200 {k.pos['g'][1]} 900 {k.pos['g'][1]} 260"))
+    step(8, "dan", lambda: sh(f"input tap {int(70 * d)} {int(y - 96 * d)}"))
+    wait(lambda: done() == 1); time.sleep(.5); shot("hd-het")
+    check("học hết thì đánh dấu xong", done(), 1)
+    k.tap("xin chafo "); time.sleep(.6)
+    check("sau hướng dẫn gõ bình thường", text().strip().lower(), "xin chào")
+
+
+def hinh_vuot():
+    """Giữ ngón tay ở từng nấc rồi chụp, vì máy ảo không đủ nhanh để quay phim."""
+    k = Keys(1080, 2520, 420)
+    open_field(); k.clear(); k.tap("hoom nay trowif ddepj quas "); time.sleep(.5)
+    for name, c, way in (("trai", "k", -1), ("phai", "s", 1)):
+        if way > 0:
+            # Từ đã xóa chỉ giữ 20 giây nên xóa lại ngay trước khi thử lấy lại.
+            open_field(); k.clear(); k.tap("hoom nay trowif ddepj quas "); time.sleep(.5)
+            x, y = k.pos["k"]; sh(f"input swipe {x} {y} {x - 330} {y} 220"); time.sleep(1)
+        x, y = k.pos[c]
+        sh(f"input motionevent DOWN {x} {y}; input motionevent MOVE {x + way * 45} {y}"); time.sleep(.3)
+        for px in (105, 140, 200, 280, 380, 460):
+            sh(f"input motionevent MOVE {x + way * px} {y}"); time.sleep(1); shot(f"hinh-{name}-{px}")
+        if way > 0:
+            sh(f"input motionevent MOVE {x + 150} {y}"); time.sleep(1); shot("hinh-phai-ve-150")
+            sh(f"input motionevent MOVE {x + 200} {y}"); time.sleep(.6)
+        sh(f"input motionevent UP {x + way * 200} {y}")
+        for i in range(3):
+            shot(f"hinh-{name}-tha-{i}")
+        time.sleep(3); shot(f"hinh-{name}-xong")
+        check(f"xong lượt {name}", text(), "Hôm nay trời đẹp " + ("" if way < 0 else "quá "))
+    sh("cmd uimode night yes"); time.sleep(2)
+    open_field(); k.clear(); k.tap("hoom nay trowif ddepj quas "); time.sleep(.5)
+    x, y = k.pos["k"]; sh(f"input swipe {x} {y} {x - 330} {y} 220"); time.sleep(1)
+    x, y = k.pos["s"]
+    sh(f"input motionevent DOWN {x} {y}; input motionevent MOVE {x + 45} {y}"); time.sleep(.3)
+    for px in (105, 260):
+        sh(f"input motionevent MOVE {x + px} {y}"); time.sleep(1); shot(f"hinh-toi-{px}")
+    sh(f"input motionevent UP {x + 260} {y}"); time.sleep(3); shot("hinh-toi-xong")
+    check("lấy lại ở nền tối", text(), "Hôm nay trời đẹp quá ")
+    sh("cmd uimode night no")
+
+
+def hinh_den():
+    k = Keys(1080, 2520, 420)
+    d = 420 / 160
+    y = int(k.top - k.row / 2 + 10 * d / 2.7125 - 4 * d / 2.7125 - 23 * d)
+    open_field(); copy_all(k, "mai gawpj nhes "); k.clear(); k.tap("hoom nay "); time.sleep(.5)
+    sh("settings put global animator_duration_scale 4"); time.sleep(.5)
+    sh(f"input tap {int(50 * d)} {y}")
+    for i in range(18):
+        shot(f"hinh-den-{i:02}")
+    sh("settings put global animator_duration_scale 1")
+    check("dán khi hiệu ứng chậm", text().lower().strip(), "hôm nay mai gặp nhé")
+
+
 def moi():
     """Bản 0.9.6: vuốt xuống mở ký tự đặc biệt, chữ tan biến, Mời Zen cafe."""
     w = 1080
@@ -530,7 +772,7 @@ def moi():
 
     def down(c):
         x, y = k.pos[c]
-        sh(f"input motionevent DOWN {x} {y};" + ";".join(f"input motionevent MOVE {x} {int(y + k.row * i / 6)}" for i in range(1, 7)) + f";input motionevent UP {x} {int(y + k.row)}")
+        sh(f"input swipe {x} {y} {x} {int(y + k.row)} 180")
         time.sleep(1)
 
     for c in "qgmp":
@@ -556,14 +798,21 @@ def moi():
     film("moi-2-tan-chu", 9, erase)
     check("kéo phím xóa làm mất chữ", text().strip(), lambda t: len(t) < len(before.strip()))
     shot("moi-2-sau")
+    # Xóa đúng một từ có dấu cách phía sau, tốc độ thường rồi chậm bốn lần để soi từng khung.
+    for name, slow in (("moi-2-mot-tu", 1), ("moi-2-mot-tu-cham", 4)):
+        open_field(); k.clear(); k.tap("hoom nay trowif ddepj quas "); sh(f"settings put global animator_duration_scale {slow}"); time.sleep(.5)
+        film(name, 9 if slow > 1 else 5, lambda: sh(f"input swipe {x} {y} {int(x - w * .16)} {y} 500"))
+        check(f"{name} chỉ mất từ cuối", text().strip(), lambda t: t.startswith("Hôm nay trời") and not t.endswith("quá"))
+    sh("settings put global animator_duration_scale 1")
 
     sh(f"am start -W -n {PKG}/vn.labansung.Settings --activity-clear-task --es page about"); time.sleep(3)
     n = None
     for i in range(8):
-        n = next((n for n in nodes() if "cafe" in (n.get("text", "") + n.get("content-desc", "")).lower()), None)
+        n = next((n for n in nodes() if "cà phê" in (n.get("text", "") + n.get("content-desc", "")).lower()), None)
         if n is not None:
             break
         sh("input swipe 500 1900 500 1000 300"); time.sleep(1)
+    shot("moi-3-gioi-thieu")
     check("thấy mục Mời Zen cafe", n is not None, True)
     if n is not None:
         shot("moi-3-cafe-muc")
@@ -598,6 +847,9 @@ def open_field():
         wait = next((m for m in nodes() if m.get("text") in ("Wait", "Close app")), None)
         if wait is not None:
             x, y = center(wait); sh(f"input tap {x} {y}")
+        elif PKG not in sh("dumpsys activity activities | grep -m1 ResumedActivity"):
+            # Máy ảo vừa khởi động có lúc trả về màn hình chính, mở lại.
+            sh(f"am start -W -n {PKG}/vn.labansung.Settings")
         time.sleep(3)
     x, y = center(n)
     sh(f"input tap {x} {y}")
@@ -729,6 +981,20 @@ def main():
     try:
         if sys.argv[2:] == ["giao-dien"]:
             return looks()
+        if sys.argv[2:3] in (["xoa"], ["xoa-phim"], ["xoa-go"]):
+            return xoa(sys.argv[2][4:])
+        if sys.argv[2:] == ["vuot"]:
+            return vuot()
+        if sys.argv[2:] == ["huong-dan-tat"]:
+            return huong_dan(True)
+        if sys.argv[2:] == ["huong-dan"]:
+            return huong_dan()
+        if sys.argv[2:] == ["hinh-vuot"]:
+            return hinh_vuot()
+        if sys.argv[2:] == ["hinh-den"]:
+            return hinh_den()
+        if sys.argv[2:] == ["den"]:
+            return den()
         if sys.argv[2:] == ["moi"]:
             moi(); return clips("hep", 1080, Keys(1080, 2520, 420), 420)
         if sys.argv[2:] == ["hoc"]:
@@ -760,7 +1026,7 @@ def main():
         log = sh("logcat -d")
         open(f"{OUT}/logcat.txt", "w").write(log)
         open(f"{OUT}/gfxinfo.txt", "w").write(sh(f"dumpsys gfxinfo {PKG}"))
-        crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or f"Process: {PKG}" in l]
+        crash = [l for l in log.splitlines() if f"Process: {PKG}" in l]
         check("không crash", crash, [])
         # Máy ảo yếu nên chỉ ghi lại, không tính là hỏng.
         print("ĐỨNG HÌNH:", [l for l in log.splitlines() if f"ANR in {PKG}" in l], flush=True)

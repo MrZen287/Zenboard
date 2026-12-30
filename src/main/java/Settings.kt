@@ -104,7 +104,25 @@ class Settings:Activity(){
  /** Bước đang xem dở khi màn hình bị dựng lại, ví dụ lúc đổi sáng tối. */
  private var unfinished=-1
  /** Máy mới cài: Zenboard vừa thành bàn phím đang dùng thì chỉ cách dùng, đúng một lần. */
- private fun welcome(){drawStatus(false);if(unfinished>=0)guide(unfinished) else if(state==2 && page.isEmpty() && Guide.due(p))guide(0)}
+ private fun welcome(){drawStatus(false);if(unfinished>=0)guide(unfinished) else if(state==2 && page.isEmpty() && p.getInt(CoachPlan.KEY,0)==0 && !coached){coached=true;p.edit().putInt(Guide.KEY,Guide.SEEN).apply();practice()}}
+ private var coached=false
+ /** Mở ô gõ thử với bàn phím thật, hướng dẫn chạy ngay trên đó. Bấm × hoặc học hết thì không tự hiện lại. */
+ private fun practice(){
+  if(page.isNotEmpty())go("")
+  home.scroll.smoothScrollTo(0,0)
+  stage.postDelayed({
+   val field=tryout
+   if(!isDestroyed && page.isEmpty() && field!=null){
+    field.privateImeOptions=CoachPlan.TAG;field.requestFocus()
+    getSystemService(InputMethodManager::class.java).restartInput(field)
+    window.insetsController?.show(WindowInsets.Type.ime())
+   }
+  },if(ValueAnimator.areAnimatorsEnabled())Look.LEAVE+160L else 60L)
+ }
+ private fun relearn(){
+  if(state!=2){guide(0);return}
+  p.edit().putInt(CoachPlan.KEY,0).putInt(CoachPlan.STEP,0).apply();coached=true;practice()
+ }
  private fun guide(step:Int){
   unfinished=-1
   if(guide!=null || isFinishing || isDestroyed)return
@@ -501,7 +519,7 @@ class Settings:Activity(){
     addView(chevron());accessibilityDelegate=Look.role("android.widget.Button");setOnClickListener{f()}
     c.add(this,68)
    }
-   if(part=="Trợ giúp")line(R.drawable.g_guide,GUIDE,look.note("Vuốt phím, emoji, giọng nói, bộ nhớ tạm")){guide(0)}
+   if(part=="Trợ giúp")line(R.drawable.g_guide,GUIDE,look.note("Làm thử từng thao tác ngay trên bàn phím")){relearn()}
    for(g in list){val now=look.note("");rows.add(Triple(g,line(g.icon,g.name,now){searched=false;query="";go(g.id)},now))}
   }
   sync()
@@ -728,7 +746,7 @@ class Settings:Activity(){
   var shapes:()->Unit={}
   fun skin(kind:Int,shape:Int)=Skin(kind,look.dark,null,.4f,.5f,shape)
   Card(b,"Bộ giao diện").tiles("skin","Kiểu bàn phím",SKINS,"Ở kiểu Berry, vuốt xuống để xem ký hiệu hoặc giữ phím chữ để gõ ký hiệu phụ.",3,{skin(it,0)},listOf("z e n","|a b|"),34){refresh();shapes()}
-  Card(b,"Cử chỉ trên mọi giao diện").toggle("berrySwipe","Vuốt trên phím chữ","Trái để xóa từ, phải để khôi phục trong 5 giây, xuống để mở ký hiệu. Khi ẩn hàng số, vuốt trái từ dấu chấm để mở emoji.",true)
+  Card(b,"Cử chỉ trên mọi giao diện").toggle("berrySwipe","Vuốt trên phím chữ","Trái để xóa từ, phải để lấy lại từng từ trong 20 giây, xuống để mở ký hiệu. Khi ẩn hàng số, vuốt trái từ dấu chấm để mở emoji.",true)
   Card(b,"Berry").apply{
    toggle("berryPanels","Trượt chậm để mở bảng","Kéo từ 0,38 đến 0,65 giây. Sang phải mở mẫu câu, sang trái mở số. Vuốt nhanh để xóa hoặc khôi phục.",false,{p.getBoolean("berrySwipe",true)})
    toggle("berryDigits","Hàng số riêng của Berry","Mặc định dùng bốn hàng như BlackBerry. VNI luôn có hàng số.",false)
@@ -767,7 +785,7 @@ class Settings:Activity(){
  private fun layoutPage(b:LinearLayout){
   Fold.migrate(p)
   Card(b,"Kéo để chỉnh cỡ").apply{
-   text("Trên thanh công cụ (giữ dấu phẩy để mở), chạm nút Chỉnh cỡ bàn phím. Kéo mép trên để cao hay thấp, kéo giữa phím để nâng hạ. Khi mở máy, kéo các mép dọc để dời hai bên phím. Mỗi màn nhớ riêng.")
+   text("Trên thanh công cụ (giữ dấu phẩy để mở), chạm nút Chỉnh cỡ bàn phím. Kéo mép trên để cao hay thấp, kéo giữa phím để nâng hạ. Kéo mép trái hoặc phải để chỉnh chiều rộng trên cả màn gập và màn mở. Mỗi màn nhớ riêng.")
    button("Bỏ cỡ đã kéo tay","Trở về các lựa chọn bên dưới, cho mọi màn"){say(if(Sizes.any(p))"Đã trở về cỡ mặc định" else "Bàn phím đang ở cỡ mặc định");Sizes.forget(p,Sizes.ROW,Sizes.LIFT,Sizes.EDGE)}
   }
   Card(b,"Tùy chỉnh phím").apply{
@@ -792,7 +810,7 @@ class Settings:Activity(){
    choice("wide","Chiều cao khi mở","Chuẩn","Thấp","Cao",order=listOf(1,0,2)){Sizes.forget(p,Sizes.ROW,on=listOf("Open","Side"))}
   }
   Card(b,"Khi gập máy lại").apply{
-   choice("layoutClosed","Bố cục khi gập",*CLOSED,note="Gọn: hàng phím thấp hơn một chút để chừa chỗ xem nội dung. Máy tự đổi khi gập hoặc mở.")
+   choice("layoutClosed","Bố cục khi gập",*CLOSED,note="Gọn: hàng phím thấp hơn một chút để chừa chỗ xem nội dung. Máy tự đổi khi gập hoặc mở."){Sizes.forget(p,Sizes.EDGE,on=listOf("Closed"))}
    choice("small","Chiều cao khi gập","Chuẩn","Thấp","Cao",order=listOf(1,0,2)){Sizes.forget(p,Sizes.ROW,on=listOf("Closed","Float"))}
   }
   Card(b,"Vị trí").apply{
@@ -800,7 +818,7 @@ class Settings:Activity(){
    choice("bottom","Nâng khỏi mép dưới","Chuẩn","+8","+16","+24"){Sizes.forget(p,Sizes.LIFT)}
    toggle("float","Bàn phím nổi","Thu nhỏ và cho kéo đi. Kéo thanh ngang ở mép trên để dời chỗ, chạm mũi tên xuống để gắn lại.")
   }
-  Card(b,"Một tay").choice("oneHand","Dồn bàn phím về một bên","Tắt","Bên trái","Bên phải",note="Chỉ áp dụng khi màn hẹp; màn rộng vẫn dùng bố cục chia đôi hoặc đầy đủ.")
+  Card(b,"Một tay").choice("oneHand","Dồn bàn phím về một bên","Tắt","Bên trái","Bên phải",note="Chỉ áp dụng khi màn hẹp; màn rộng vẫn dùng bố cục chia đôi hoặc đầy đủ."){Sizes.forget(p,Sizes.EDGE,on=listOf("Closed"))}
  }
  /** Các nút ghim trên thanh công cụ: số thứ tự, mũi tên đổi chỗ, tối đa năm nút. */
  private fun toolbar(b:LinearLayout){

@@ -7,6 +7,10 @@ import android.view.*
 import android.view.inputmethod.*
 import android.widget.*
 import android.text.InputType.*
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.PointF
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.viettelex.keyboard.*
@@ -44,16 +48,26 @@ class Board:InputMethodService(){
  private var symbols=false
  private var berrySwipe=false
  private var quickSymbols=false
- private data class Removed(val text:String,val left:String,val right:String,val until:Long)
- private var removed:Removed?=null
- private val expireRemoved=Runnable{removed=null}
+ /** Từ vừa xóa và chỗ nó từng đứng trên màn hình ([box] là con trỏ ở mép phải, [edge] là mép trái), chỉ giữ trong bộ nhớ. */
+ private class Removed(val text:String,val left:String,val right:String,val box:RectF?=null,val base:Float=0f,val edge:Float=-1f)
+ /** Xóa mấy từ liền nhau thì vuốt phải lấy lại từng từ một, từ mới nhất trước. */
+ private val removed=ArrayDeque<Removed>()
+ private val expireRemoved=Runnable{removed.clear()}
+ private fun remember(r:Removed){
+  removed.addLast(r);if(removed.size>8)removed.removeFirst()
+  timer.removeCallbacks(expireRemoved);if(coach==null)timer.postDelayed(expireRemoved,20000)
+ }
+ /** Từ có thể lấy lại, chỉ khi chữ hai bên con trỏ vẫn đúng như lúc xóa. */
+ private fun restorable():Removed?{
+  val saved=removed.lastOrNull()?:return null
+  val conn=ic?:return null
+  if(conn.getSelectedText(0).isNullOrEmpty() && conn.getTextBeforeCursor(48,0)?.toString()==saved.left && conn.getTextAfterCursor(24,0)?.toString()==saved.right)return saved
+  removed.clear();return null
+ }
  private fun restoreWord(){
-  val saved=removed?:return
-  removed=null
-  val conn=ic?:return
-  if(android.os.SystemClock.uptimeMillis()>saved.until || !conn.getSelectedText(0).isNullOrEmpty())return
-  if(conn.getTextBeforeCursor(48,0)?.toString()!=saved.left || conn.getTextAfterCursor(24,0)?.toString()!=saved.right)return
-  if(conn.commitText(saved.text,1)){clear();resetWords();toolbar()}
+  val saved=restorable()?:return
+  removed.removeLast()
+  if(ic?.commitText(saved.text,1)==true){clear();resetWords();toolbar()}
  }
  // Vuốt xuống: lần đầu luôn mở trang ký hiệu thứ nhất, lần hai sang trang hai, lần ba về chữ.
  private fun changeSymbols(){
@@ -62,6 +76,7 @@ class Board:InputMethodService(){
   else if(symbolPage==0)symbolPage=1 else symbols=false
   quickSymbols=symbols
   drawBoard()
+  if(symbols)taught(Act.SYMBOLS)
  }
  private var shift=false
  private var locked=false
@@ -79,6 +94,8 @@ class Board:InputMethodService(){
  private var manualTools=false
  private var languages=false
  private val spaces=mutableListOf<KeyFace>()
+ private var eraseKey:KeyFace?=null
+ private var dotKey:KeyFace?=null
  private fun toggleTools(){
   if(!manualTools && !enabled("tools"))return
   languages=false
@@ -239,8 +256,9 @@ class Board:InputMethodService(){
  override fun onDestroy(){sounds.close();tintHost=null;stopHealing();timer.removeCallbacks(backToWords);thinker.shutdown();marker.shutdown();clips.destroy();super.onDestroy()}
  override fun onFinishInputView(finishingInput:Boolean){
   resetAlm()
-  closing?.clear();stopSizing(false)
-  cancelErase();FixBurst.clear();flight?.clear();waiting=null
+  closing?.clear();stopSizing(false);stopCoach()
+  settleNow();shut=false;genie?.cancel();genie=null;veil?.drop()
+  cancelErase();clearDust();FixBurst.clear();flight?.clear();waiting=null
   // Android đã chốt chữ đang gõ khi ẩn bàn phím, giữ lại sẽ gõ lặp.
   if(raw.isNotEmpty()){ic?.finishComposingText();clear()}
   val had=panelOpen;panelOpen=false
@@ -271,7 +289,13 @@ class Board:InputMethodService(){
   }
   return true
  }
- private fun pasteEntry(e:Entry){
+ private fun pasteEntry(e:Entry,item:View){
+  settleNow()
+  val at=IntArray(2);item.getLocationOnScreen(at)
+  val box=RectF(at[0].toFloat(),at[1].toFloat(),(at[0]+item.width).toFloat(),(at[1]+item.height).toFloat())
+  pour(box,{runCatching{Bitmap.createBitmap(item.width,item.height,Bitmap.Config.ARGB_8888).also{item.draw(Canvas(it))}}.getOrNull()}){pasteNow(e)}
+ }
+ private fun pasteNow(e:Entry){
   val conn=ic?:return
   val pasted=if(!e.photo)conn.commitText(e.text,1) else {
    val accepts=currentInputEditorInfo?.contentMimeTypes?.any{ClipDescription.compareMimeTypes("image/png",it)}==true
@@ -281,19 +305,55 @@ class Board:InputMethodService(){
     conn.commitContent(content,InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,null)
    }.getOrDefault(false)
   }
-  if(pasted){panelOpen=false;drawBoard()}
+  // Đóng bảng làm bàn phím đổi chiều cao, nên chờ hình bay xong.
+  if(pasted){if(genie?.live==true)shut=true else{panelOpen=false;drawBoard()}}
   else Toast.makeText(this,"Ô nhập không hỗ trợ nội dung này",Toast.LENGTH_SHORT).show()
+ }
+ /** Việc đang chờ hiệu ứng. Bấm phím nào hay đóng ô nhập thì làm ngay, chữ không bao giờ tới sau phím mới. */
+ private var pending:(()->Unit)?=null
+ private var aimed:((RectF?)->Unit)?=null
+ private var genie:Genie?=null
+ private var shut=false
+ private val late=Runnable{settleNow()}
+ private fun dropPending(){pending=null;aimed=null;timer.removeCallbacks(late)}
+ private fun settleNow(){val job=pending;dropPending();job?.invoke()}
+ private fun defer(ms:Long,job:()->Unit){settleNow();pending=job;timer.postDelayed(late,ms)}
+ /** Hút [picture] từ [box] vào đúng con trỏ rồi mới dán. Không biết con trỏ ở đâu thì dán ngay. */
+ private fun pour(box:RectF?,picture:()->Bitmap?,paste:()->Unit){
+  val conn=ic
+  if(box==null || conn==null || !motion || secureField || !android.animation.ValueAnimator.areAnimatorsEnabled()){paste();return}
+  genie?.cancel();genie=null
+  defer(100,paste)
+  aimed={cursor->
+   aimed=null
+   val host=window?.window?.decorView as? ViewGroup
+   if(pending===paste){
+    val image=if(host!=null && cursor!=null && seen(cursor,host))picture() else null
+    var made:Genie?=null
+    if(image!=null)made=Genie(host!!,image,box,RectF(cursor!!),if(dark)0xff8fb8ff.toInt() else 0xff4f86f7.toInt(),{if(pending===paste)settleNow()}){
+     if(genie===made)genie=null
+     if(shut){shut=false;if(panelOpen){panelOpen=false;drawBoard()}}
+    }
+    if(made?.open()==true){genie=made;timer.removeCallbacks(late);timer.postDelayed(late,made.limit)}
+    else settleNow()
+   }
+  }
+  if(!conn.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE))aimed?.invoke(null)
+ }
+ private fun seen(box:RectF,host:ViewGroup):Boolean{
+  val at=IntArray(2);host.getLocationOnScreen(at)
+  return box.top>=0 && box.left>=0 && box.height() in 1f..dp(120).toFloat() && box.bottom<at[1]+host.height
  }
  private val ic get()=currentInputConnection
  override fun onEvaluateFullscreenMode()=false
  override fun onCreateInputView():View{
-  lowered=false;sizer=null;hold=-1
+  lowered=false;sizer=null;hold=-1;stopCoach()
   root=SwipeRoot(this,{_,y->
    val row=numberRow
    canSwipe=!numeric && !direct && !secureField && !panelOpen && (emoji || row!=null && y>=row.top && y<row.bottom)
    canSwipe
-  },{left->canSwipe && left!=emoji},{left->end();emoji=left;symbols=false;drawBoard()}).apply{orientation=LinearLayout.VERTICAL}
-  hints=HintLayer(root);fx=PressLayer(root)
+  },{left->canSwipe && left!=emoji},{left->end();emoji=left;symbols=false;drawBoard();if(coach!=null)timer.postDelayed({if(emoji==left)taught(if(left)Act.EMOJI else Act.LETTERS)},450)}).apply{orientation=LinearLayout.VERTICAL}
+  hints=HintLayer(root);fx=PressLayer(root);veil=KeyFade(root).also{it.hints=hints}
   root.setOnApplyWindowInsetsListener{_,insets->
    navInset=insets.getInsets(WindowInsets.Type.navigationBars()).bottom
    val buttons=insets.getInsets(WindowInsets.Type.tappableElement()).bottom
@@ -314,8 +374,11 @@ class Board:InputMethodService(){
    if(c.kind==Clip.Kind.TONE){mark(false);return@ClipBar true}
    if(c.kind==Clip.Kind.ADDRESS){tails.firstOrNull{it.label==c.label && it.add==c.text}?.let(::putTail);return@ClipBar true}
    if(c.kind==Clip.Kind.CODE && !clips.validCode(c)){showClips();return@ClipBar false}
-   end()
-   (ic?.commitText(c.text,1)==true).also{if(it){clips.used(c);lastSpace=0}}
+   settleNow();end()
+   if(ic==null)return@ClipBar false
+   if(c===sampleClip){pour(clipBar?.spot(c),{clipBar?.picture(c)}){if(ic?.commitText(c.text+" ",1)==true)taught(Act.PASTE)};return@ClipBar true}
+   pour(clipBar?.spot(c),{clipBar?.picture(c)}){if(ic?.commitText(c.text,1)==true){clips.used(c);lastSpace=0}}
+   true
   },{clips.remove(it);if(clips.shown.isEmpty()){clips.dismiss();clipBar?.hide()}},{clips.dismiss();if(place>0)timer.postDelayed(backToWords,1450)},{clips.left()},{shell?.requestLayout()})
   bar=LinearLayout(this).apply{gravity=Gravity.CENTER;visibility=View.GONE}
   val shelf=FrameLayout(this).apply{
@@ -338,7 +401,75 @@ class Board:InputMethodService(){
   return shell!!
  }
  private var clipBar:ClipBar?=null
- override fun onWindowShown(){super.onWindowShown();showClips()}
+ override fun onWindowShown(){super.onWindowShown();showClips();syncCoach()}
+ // ----- Hướng dẫn ngay trên bàn phím, chỉ chạy ở ô gõ thử của Cài đặt. -----
+ private var coach:Coach?=null
+ private val sampleClip by lazy{Clip("Chào mừng tới Zenboard","Chào mừng tới Zenboard",Clip.Kind.TEXT,1L)}
+ private fun stopCoach(){coach?.drop();coach=null}
+ private fun syncCoach(){
+  val box=case
+  val info=currentInputEditorInfo
+  val due=box!=null && info?.packageName==packageName && info.privateImeOptions==CoachPlan.TAG && p.getInt(CoachPlan.KEY,0)==0 &&
+   languageAllowed && !secureField && !numeric && isInputViewShown
+  if(!due){if(coach!=null){stopCoach();showClips()};return}
+  if(coach!=null && coach?.view?.parent===box)return
+  stopCoach()
+  if(symbols || emoji || panelOpen){symbols=false;emoji=false;panelOpen=false;drawBoard()}
+  val steps=CoachPlan.steps(berrySwipe && !(skin.kind==Skin.BERRY && enabled("berryPanels",false)),enabled("spell") && place==0,numberRow==null || bare)
+  val made=Coach(box!!,dark,steps,p.getInt(CoachPlan.STEP,0),motion && android.animation.ValueAnimator.areAnimatorsEnabled(),::coachSpot,::coachEnter,
+   {p.edit().putInt(CoachPlan.STEP,it).apply();mainExecutor.execute{showClips()}}){
+   coach=null
+   p.edit().putInt(CoachPlan.KEY,1).putInt(CoachPlan.STEP,0).apply()
+   coachText("");if(symbols || emoji){symbols=false;emoji=false;drawBoard()}
+   showClips();shell?.requestLayout()
+  }
+  coach=made
+  box.addView(made.view,1,LinearLayout.LayoutParams(-1,made.tall))
+ }
+ /** Chỗ đặt ngón tay mẫu, tính trong [case]. */
+ private fun coachSpot(d:Drill):PointF?{
+  val box=case?:return null
+  if(d.act==Act.PASTE){
+   val r=clipBar?.spot(sampleClip)?:return null
+   box.getLocationOnScreen(corner)
+   return PointF(r.centerX()-corner[0],r.centerY()-corner[1])
+  }
+  fun key(c:String)=letters.firstOrNull{it.tag?.toString()==c}
+  val at:View=when(d.act){
+   Act.ERASE->key("k");Act.RESTORE->key("s");Act.DRAG->eraseKey;Act.CURSOR->spaces.firstOrNull();Act.SYMBOLS->key("t")
+   Act.HINT->letters.firstOrNull{it.prediction.isNotEmpty() && it.top>=0}
+   Act.EMOJI->if(numberRow!=null)numberRow?.let{(it as? ViewGroup)?.getChildAt(it.childCount-2)} else dotKey
+   Act.LETTERS->root
+   else->null
+  }?.takeIf{it.isAttachedToWindow && it.width>0}?:return null
+  val r=android.graphics.Rect();at.getDrawingRect(r)
+  runCatching{box.offsetDescendantRectToMyCoords(at,r)}.onFailure{return null}
+  return if(d.act==Act.LETTERS)PointF(r.left+r.width()*.25f,r.centerY().toFloat()) else PointF(r.exactCenterX(),r.exactCenterY())
+ }
+ /** Đặt sẵn chữ trong ô gõ thử cho bước mới. */
+ private fun coachText(text:String){
+  val conn=ic?:return
+  settleNow();clear();removed.clear();resetWords()
+  conn.beginBatchEdit()
+  conn.finishComposingText();conn.deleteSurroundingText(4000,4000);if(text.isNotEmpty())conn.commitText(text,1)
+  conn.endBatchEdit()
+  for(w in text.trim().split(' '))if(w.isNotEmpty())pushWord(w.lowercase())
+  shift=text.isEmpty();updateCase()
+ }
+ private fun coachEnter(d:Drill){
+  if(d.act!=Act.LETTERS && (emoji || symbols)){emoji=false;symbols=false;quickSymbols=false;drawBoard()}
+  if(d.act==Act.LETTERS && !emoji){root.turn(true);return}
+  val now=ic?.getTextBeforeCursor(200,0)?.toString().orEmpty()
+  when(d.act){
+   Act.RESTORE->if(restorable()==null){coachText(d.text);eraseWords(1,true)}
+   Act.LETTERS->Unit
+   else->if(now!=d.text)coachText(d.text)
+  }
+  // Như vừa gõ xong dấu cách, để từ kế tiếp hiện sẵn trên phím.
+  next=d.act==Act.HINT
+  showClips();toolbar()
+ }
+ private fun taught(a:Act){coach?.did(a)}
  private var shell:FrameLayout?=null
  private var case:LinearLayout?=null
  /** Bàn phím nổi: khung nhỏ kéo đi được, ứng dụng dùng trọn màn hình. */
@@ -465,7 +596,7 @@ class Board:InputMethodService(){
    return true
   }
   override fun edges():FloatArray{
-   if(!wide || numeric)return FloatArray(0)
+   if(floating || numeric)return FloatArray(0)
    val x=(case?.left?:0)+root.left
    return FloatArray(sides.size){x+sides[it]*root.width.toFloat()/Sizes.FULL}
   }
@@ -500,6 +631,9 @@ class Board:InputMethodService(){
   private fun shape(which:List<Int>,dx:Float){
    if(root.width==0 || which.any{it !in sides0.indices})return
    sides=Sizes.move(sides0,which,(dx*Sizes.FULL/root.width).toInt())
+   if(!wide && sides.size==2 && sides[1]-sides[0]<7500){
+    if(which.first()==0)sides[0]=sides[1]-7500 else sides[1]=sides[0]+7500
+   }
    if(split)lines.forEach(::spread)
    else root.setPadding(sides[0]*root.width/Sizes.FULL,0,(Sizes.FULL-sides[1])*root.width/Sizes.FULL,root.paddingBottom)
    sizer?.sync()
@@ -520,6 +654,7 @@ class Board:InputMethodService(){
  private fun showClips(){
   val view=clipBar?:return
   if(sizer!=null || panelOpen || manualTools || offering || (inlineViews.isNotEmpty() && raw.isEmpty()) || secureField || !isInputViewShown){view.drop();return}
+  if(coach?.step?.act==Act.PASTE){view.show(listOf(sampleClip));return}
   val copied=clips.shown
   // Đang gõ dở thì nhường thanh cho từ gợi ý.
   if(place>0 && !direct && enabled("spell") && (raw.isNotEmpty() || copied.isEmpty()))view.show(if(emoji || symbols)emptyList() else strip(),true)
@@ -543,11 +678,17 @@ class Board:InputMethodService(){
   out.contentTopInsets=room;out.visibleTopInsets=room
   out.touchableInsets=Insets.TOUCHABLE_INSETS_REGION
   out.touchableRegion.set(corner[0],top,corner[0]+box.width,corner[1]+box.height)
+  if(sizer!=null){
+   root.getLocationInWindow(corner)
+   out.touchableRegion.union(Rect(corner[0],corner[1]-dp(16),corner[0]+root.width,corner[1]+root.height-root.paddingBottom))
+  }
  }
  override fun onStartInput(info:EditorInfo,restarting:Boolean){
   cancelLesson()
   resetAlm()
-  cancelErase();removed=null;quickSymbols=false
+  // Ứng dụng nạp lại chính ô đang gõ thì làm nốt việc đang chờ, sang ô khác thì bỏ.
+  if(restarting)settleNow() else dropPending()
+  cancelErase();clearDust();removed.clear();quickSymbols=false
   closing?.clear()
   super.onStartInput(info,restarting)
   if(!restarting)stopSizing(false)
@@ -614,17 +755,21 @@ class Board:InputMethodService(){
   }
   if(field!=null){near=if(raw.isNotEmpty())lead+shown else nearby();refresh()}
   if(::root.isInitialized)drawBoard()
+  mainExecutor.execute{syncCoach()}
  }
  override fun onFinishInput(){
   cancelLesson()
   resetAlm()
-  removed=null;quickSymbols=false
+  settleNow()
+  removed.clear();quickSymbols=false
   keepAddress(false)
   near=null;wrote=null;touched=false;tails=emptyList();field=null
   clips.stop();clear();super.onFinishInput()}
  override fun onUpdateSelection(os:Int,oe:Int,s:Int,e:Int,cs:Int,ce:Int){
   super.onUpdateSelection(os,oe,s,e,cs,ce)
   selection=if(s==e)s else -1
+  if(s==e && s==dustAt)dust?.begin()
+  if(s==e && s!=os)flying.toList().forEach{it.landed(s)}
   if(dragErase!=null)return
   if(s==0 && e==0 && touched && !erasing && !wrote.isNullOrBlank() && ic?.getTextAfterCursor(1,0).isNullOrEmpty())keepAddress(false)
   if(s!=os || e!=oe)follow()
@@ -908,22 +1053,144 @@ class Board:InputMethodService(){
  private fun note(key:String,result:String=shown){if(enabled("traceOptIn",false) && !secureField && !direct && !noLearn && !quiet)Trace.add(key,result)}
  private var dragErase:EraseDrag?=null
  private var dust:EraseDust?=null
+ private var dustAt=-1
+ /** Các chữ đang tan. Gõ hay xóa tiếp thì chúng tan nốt, không cụt giữa chừng. */
+ private val flying=ArrayDeque<EraseDust>()
+ private fun clearDust(){flying.forEach{it.cancel()};flying.clear();dust?.cancel();dust=null}
  private var cursorBox:RectF?=null
+ private var cursorBase=0f
+ private var eraseLeft=-1f
  private var trackingErase=false
  override fun onUpdateCursorAnchorInfo(info:CursorAnchorInfo?){
   super.onUpdateCursorAnchorInfo(info)
-  if(!trackingErase || info==null || info.selectionStart!=info.selectionEnd || secureField)return
+  if(info==null || secureField)return
+  if(aimed!=null){
+   val x=info.insertionMarkerHorizontal
+   val y=info.insertionMarkerTop
+   val bottom=info.insertionMarkerBottom
+   aimed?.invoke(if(x.isFinite() && y.isFinite() && bottom.isFinite() && bottom>y)RectF(x,y,x+1,bottom).apply{info.matrix.mapRect(this)} else null)
+   return
+  }
+  if(!trackingErase)return
   val x=info.insertionMarkerHorizontal
   val y=info.insertionMarkerTop
   val bottom=info.insertionMarkerBottom
   if(!x.isFinite() || !y.isFinite() || !bottom.isFinite() || bottom<=y)return
-  cursorBox=RectF(x,y,x+1,bottom).apply{info.matrix.mapRect(this)}
+  val box=RectF(x,y,x+1,bottom).apply{info.matrix.mapRect(this)}
+  if(info.selectionStart!=info.selectionEnd){
+   // Đang chọn thì Android báo vị trí đầu vùng chọn: đó là mép trái thật của chữ sắp tan.
+   val right=cursorBox
+   eraseLeft=if(right!=null && dragErase?.covers(info.selectionStart,info.selectionEnd)==true && kotlin.math.abs(box.top-right.top)<2f && box.left<right.left)box.left else -1f
+  }else{
+   if(dragErase!=null && cursorBox!=null)return
+   cursorBox=box
+   val line=info.insertionMarkerBaseline
+   cursorBase=if(line.isFinite())floatArrayOf(x,line).also{info.matrix.mapPoints(it)}[1] else box.bottom-box.height()*.22f
+  }
+  if(rub==Rub.BACK && info.selectionStart==info.selectionEnd){
+   removed.lastOrNull()?.let{startReveal(it)}
+   return
+  }
+  prepareDust()
+  if(rubDue && eraseLeft>=0f)settleNow()
+ }
+ // ----- Vuốt ngang trên phím chữ: trái xóa một từ theo ngón tay, phải lấy lại. -----
+ private enum class Rub{NONE,DEAD,PICKED,CUT,BACK}
+ private var rub=Rub.NONE
+ private var rubAsked=false
+ private var rubDue=false
+ private var rubLayer:EraseDust?=null
+ private var rubText=""
+ private var veil:KeyFade?=null
+ private fun rubReset(){if(rub==Rub.BACK)trackingErase=false;revealWay=1f;rub=Rub.NONE;rubAsked=false;rubDue=false;rubLayer=null;rubText="";veil?.rest()}
+ /** Trả về true khi cú chạm đã thành vuốt, không còn là gõ phím. */
+ private var revealWay=1f
+ private fun startReveal(saved:Removed){
+  trackingErase=false
+  val host=window?.window?.decorView as? ViewGroup
+  val now=cursorBox
+  val box=saved.box
+  // Chữ đã cuộn đi chỗ khác thì bỏ hiệu ứng, vẫn lấy lại từ.
+  // Con trỏ lúc này đứng đúng mép trái của từ đã xóa, nên không cần ứng dụng kịp báo mép đó lúc xóa.
+  // Còn chữ ở bên phải trên cùng dòng thì chữ vẽ sẽ đè lên nó, nên cũng chỉ lấy lại từ.
+  if(motion && host!=null && now!=null && box!=null && now.left<box.left && RevealCurve.clear(saved.text,saved.right) && android.animation.ValueAnimator.areAnimatorsEnabled() &&
+     (saved.edge<0f || kotlin.math.abs(now.left-saved.edge)<dp(4)) && kotlin.math.abs(now.top-box.top)<dp(4)){
+   val layer=EraseDust(host,RectF(box),saved.base,dark,true)
+   if(layer.open() && layer.reverse(saved.text,now.left)){layer.landing=if(selection>=0)selection+saved.text.length else -1;rubLayer=layer;flying.addLast(layer)}
+  }
+  rubLayer?.scrub(revealWay)
+ }
+ private fun rubMove(v:View,dx:Float,rise:Float):Boolean{
+  val side=kotlin.math.abs(dx)
+  if(rub==Rub.NONE){
+   if(!rubAsked && side>dp(12) && side>1.65f*kotlin.math.abs(rise)){
+    // Hỏi trước vị trí con trỏ, tới lúc thành vuốt thì đã có câu trả lời.
+    settleNow();cancelErase();rubAsked=true;trackingErase=true;eraseLeft=-1f
+    if(motion)ic?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)
+   }
+   if(side<dp(RUB_START) || side<1.65f*kotlin.math.abs(rise))return false
+   if(dx<0){
+    rub=if(previewErase(1)>0)Rub.PICKED else Rub.DEAD
+    if(rub==Rub.DEAD)cancelErase()
+   }else{
+    val saved=restorable()
+    rub=if(saved!=null)Rub.BACK else Rub.DEAD
+    if(saved!=null){
+     // Đang giữ tay thì từ không hết hạn.
+     timer.removeCallbacks(expireRemoved);rubText=saved.text
+     if(cursorBox!=null)startReveal(saved)
+    }
+    trackingErase=saved!=null && cursorBox==null && motion
+   }
+   if(rub!=Rub.DEAD)buzz(v,Haptics.Event.STEP)
+  }
+  val way=if(rub==Rub.BACK)dx else if(rub==Rub.DEAD)side else -dx
+  if(rub==Rub.PICKED && way>=dp(RUB_START+8) && (eraseLeft>=0f || !motion || way>=dp(RUB_DONE)))rubCut()
+  val f=(way-dp(RUB_START))/dp(130).toFloat()
+  if(rub==Rub.BACK)revealWay=1f-f
+  rubLayer?.scrub(if(rub==Rub.BACK)revealWay else f)
+  if(motion && rub!=Rub.DEAD)veil?.follow(GenieCurve.soft((f+.15f)*1.5f))
+  return true
+ }
+ private fun rubCut(){
+  val text=dragErase?.selected?:return
+  if(!finishErase()){rub=Rub.DEAD;return}
+  rub=Rub.CUT;rubText=text;rubLayer=dust?.takeIf{it.live}
+ }
+ private fun rubEnd(dx:Float,done:Boolean){
+  val state=rub;val layer=rubLayer;val text=rubText
+  val far=if(state==Rub.BACK)dx else -dx
+  val keep=done && far>=dp(RUB_DONE)
+  when(state){
+   Rub.PICKED->if(!keep)cancelErase() else{
+    // Vuốt rất nhanh: chờ ứng dụng báo mép trái của chữ, tối đa vài khung hình.
+    defer(60){rubDue=false;if(finishErase())taught(Act.ERASE);dust?.release()}
+    rubReset();rubDue=true
+    if(eraseLeft>=0f || !motion)settleNow()
+    return
+   }
+   Rub.CUT->if(done && far<dp(RUB_START) || !done){
+    val put={
+     if(removed.lastOrNull()?.text==text)removed.removeLast()
+     if(ic?.commitText(text,1)==true){clear();resetWords();toolbar()}
+    }
+    if(layer!=null && layer.live){defer((700*animScale()).toLong(),put);layer.collect{if(pending===put)settleNow()}} else put()
+   }else layer?.release()
+   Rub.BACK->if(keep){
+    if(layer!=null && layer.live){val put={layer.full();restoreWord()};defer((700*animScale()).toLong(),put);layer.collect{if(pending===put)settleNow()}} else restoreWord()
+   }else{layer?.release();if(coach==null)timer.postDelayed(expireRemoved,20000)}
+   else->if(rubAsked)cancelErase()
+  }
+  if(keep && state==Rub.BACK)taught(Act.RESTORE) else if(state==Rub.CUT && removed.lastOrNull()?.text==text && !(done && far<dp(RUB_START) || !done))taught(Act.ERASE)
+  rubReset()
  }
  private fun cancelErase(){
   trackingErase=false
   val drag=dragErase;dragErase=null
   if(drag!=null && drag.conn===ic)drag.cancel()
-  cursorBox=null;dust?.cancel();dust=null
+  cursorBox=null
+  dust?.let{if(!it.live)it.cancel()}
+  dustAt=-1;dust=null
  }
  private fun previewErase(n:Int):Int{
   val conn=ic?:return 0
@@ -933,43 +1200,53 @@ class Board:InputMethodService(){
   }
   val drag=dragErase?:return 0
   if(drag.conn!==conn || !drag.move(n))return 0
+  eraseLeft=-1f
+  prepareDust()
+  if(motion && drag.size>0)conn.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)
   return InputPolicy.eraseWordsIn(drag.selected)
  }
- private fun finishErase(){
-  trackingErase=false
-  val conn=ic?:return
+ /** Mở sẵn lớp bụi khi đã biết con trỏ và phần chọn, rồi dựng hạt theo phần chọn đó. */
+ private fun prepareDust(){
   val drag=dragErase?:return
-  dragErase=null
-  if(drag.conn!==conn || drag.size==0)return
+  if(!motion || drag.invalid || drag.size==0 || !android.animation.ValueAnimator.areAnimatorsEnabled())return
+  if(dust==null){
+   val host=window?.window?.decorView as? ViewGroup?:return
+   val at=IntArray(2);host.getLocationOnScreen(at)
+   val cursor=cursorBox?.takeIf{it.top>=0 && it.left>0 && it.height() in 1f..dp(120).toFloat() && it.bottom<at[1]+host.height}?:return
+   val layer=EraseDust(host,RectF(cursor),cursorBase,dark,rub!=Rub.NONE || rubAsked)
+   if(!layer.open())return
+   dust=layer
+  }
+  dust?.arm(drag.selected,eraseLeft)
+ }
+ private fun finishErase():Boolean{
+  trackingErase=false
+  val conn=ic?:return false
+  val drag=dragErase?:return false
+  if(drag.conn!==conn || drag.size==0){dragErase=null;dust?.cancel();dust=null;return false}
   val deleted=drag.selected
-  if(!drag.commit()){drag.cancel();return}
+  // Lớp bụi đã mở sẵn, chờ ứng dụng báo đã xóa chữ thật là hiện ra ngay trong khung đó.
+  if(!drag.invalid && deleted.isNotBlank()){prepareDust();dustAt=drag.landing
+   dust?.let{it.play(deleted);flying.addLast(it);if(flying.size>3)flying.removeFirst().cancel()}
+  }else{dust?.cancel();dust=null}
+  if(!drag.commit()){dragErase=null;dust?.cancel();dust=null;drag.cancel();return false}
+  dragErase=null
+  trail.erased=true;erasing=true;touched=true;own=false;resetWords();lastSpace=0
   cancelLesson()
   if(!noLearn && !address){
-   val left=conn.getTextBeforeCursor(48,0)?.toString()
-   val right=conn.getTextAfterCursor(24,0)?.toString()
+   val known=drag.around()
+   val left=known?.first?:conn.getTextBeforeCursor(48,0)?.toString()
+   val right=known?.second?:conn.getTextAfterCursor(24,0)?.toString()
    if(left!=null && right!=null){
-    removed=Removed(deleted,left,right,android.os.SystemClock.uptimeMillis()+5000)
-    timer.removeCallbacks(expireRemoved);timer.postDelayed(expireRemoved,5000)
+    remember(Removed(deleted,left,right,cursorBox?.let{RectF(it)},cursorBase,eraseLeft))
    }
   }
-  trail.erased=true;erasing=true;touched=true;own=false;resetWords();lastSpace=0
-  if(motion && android.animation.ValueAnimator.areAnimatorsEnabled()){
-   val host=window?.window?.decorView as? ViewGroup
-   if(host!=null){
-    val at=IntArray(2);host.getLocationOnScreen(at)
-    val cursor=cursorBox?.takeIf{it.top>=0 && it.left>0 && it.height() in 1f..dp(120).toFloat() && it.bottom<at[1]+host.height}
-    if(cursor!=null){
-     val ink=android.graphics.Paint().apply{textSize=cursor.height()*.82f}
-     val box=RectF(maxOf(at[0].toFloat(),cursor.left-ink.measureText(deleted.substringAfterLast('\n'))),cursor.top,cursor.left,cursor.bottom)
-     dust?.cancel();dust=EraseDust(host,box,dark,deleted).also{it.play()}
-    }
-   }
-  }
-  cursorBox=null;toolbar()
+  cursorBox=null
+  timer.postDelayed({if(isInputViewShown)toolbar()},50)
+  return true
  }
  private fun eraseWords(count:Int,remember:Boolean=false){
   cancelLesson()
-  removed=null
   val conn=ic?:return
   if(!conn.getSelectedText(0).isNullOrEmpty())return
   val prefix=conn.getTextBeforeCursor(1024,0)?.toString()?:return
@@ -985,8 +1262,7 @@ class Board:InputMethodService(){
      val left=prefix.dropLast(n).takeLast(48)
      val right=conn.getTextAfterCursor(24,0)?.toString()
      if(right!=null){
-      removed=Removed(prefix.takeLast(n),left,right,android.os.SystemClock.uptimeMillis()+5000)
-      timer.removeCallbacks(expireRemoved);timer.postDelayed(expireRemoved,5000)
+      remember(Removed(prefix.takeLast(n),left,right))
      }
     }
     trail.erased=true;resetWords();lastSpace=0
@@ -1092,7 +1368,7 @@ class Board:InputMethodService(){
   }
  }
  private fun action(k:String){
-  removed=null
+  removed.clear()
   val returnToLetters=quickSymbols && symbols && k.length==1 && k !in "⌫↵⇧☺"
   if(k in listOf("ABC","!#1","grid"))quickSymbols=false
   when(k){
@@ -1236,6 +1512,8 @@ class Board:InputMethodService(){
   if(k=="⇧")shiftKey=v
   if(alpha && choose==null)letters.add(v)
   if(k=="Space" && choose==null)spaces.add(v)
+  if(k=="⌫" && choose==null)eraseKey=v
+  if(k=="." && choose==null)dotKey=v
   var moved=false
   var startX=0f
   val flick=Flick(resources.displayMetrics.density)
@@ -1277,6 +1555,9 @@ class Board:InputMethodService(){
   var anchor=0f
   val repeat=object:Runnable{override fun run(){if(v.isPressed && v.isAttachedToWindow){repeating=true;moved=true;back();v.postDelayed(this,65)}}}
   val letter=alpha && choose==null
+  var rubbing=false
+  fun rubbable()=letter && !moved && berrySwipe && !tool && languageAllowed && !secureField && !numeric && !emoji && !symbols && !flick.held &&
+   !(skin.kind==Skin.BERRY && enabled("berryPanels",false))
   var tap:FloatArray?=null
   val commit={if(!moved){moved=true;v.removeCallbacks(openTools);v.removeCallbacks(holdAlt);v.performClick()}}
   v.setOnClickListener{if(choose!=null){
@@ -1287,13 +1568,18 @@ class Board:InputMethodService(){
    when(event.actionMasked){
     MotionEvent.ACTION_DOWN->{
      waiting?.invoke();waiting=null
+     // Phím mới tới giữa lúc đang vuốt hoặc đang dán: chốt việc cũ trước.
+     if(rub!=Rub.NONE)rubEnd(if(rub==Rub.BACK)1e4f else -1e4f,true)
+     settleNow();genie?.hurry();coach?.touch()
+     // Sắp có chữ mới ở chỗ vừa xóa: hạt còn dính phải bong ra ngay và nhạt đi để không che chữ.
+     if(k!="⌫" && flying.isNotEmpty()){flying.forEach{it.hurry()}}
      // Tọa độ trên màn hình: tọa độ trong phím bị xê dịch khi phím đang nhún.
      vertical=event.rawY;selecting=false;anchor=event.rawX;startX=event.rawX;startTime=event.eventTime;asked=if(choose==null && !tool)ask else null;steps=0
      flick.start(event.rawX,event.rawY,event.eventTime)
      target=if(letter)aimed(v,event.x,event.y) else k
      tap=if(letter && !direct && !secureField && !options.vni)fits(v,event.x,event.y,event.eventTime) else null
      if(k=="⌫" && languageAllowed && !secureField){
-      cancelErase();trackingErase=true
+      cancelErase();eraseLeft=-1f;trackingErase=true
       if(motion)ic?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)
      }
      swiping=false;repeating=false;moved=false;v.isPressed=true;v.touchFeedback(true,motion)
@@ -1316,6 +1602,13 @@ class Board:InputMethodService(){
      val crossed=flick.move(event.rawX,event.rawY,event.eventTime)
      val side=kotlin.math.abs(flick.dx)
      if(kotlin.math.abs(flick.rise)>dp(10) || side>dp(10)){v.removeCallbacks(holdAlt);v.removeCallbacks(openTools);holds=false}
+     if(rubbing && rub==Rub.NONE)return@setOnTouchListener true
+     if(rubbing || rubbable()){
+      if(rubMove(v,flick.dx,flick.rise)){
+       if(!rubbing){rubbing=true;moved=true;waiting=null;v.removeCallbacks(holdAlt);v.removeCallbacks(openTools);hints?.release(v,false,0f);fx?.release(v,true)}
+       return@setOnTouchListener true
+      }
+     }
      if(offered().isNotEmpty() && !moved && !secureField && !direct){
       if(crossed!=0)buzz(v,if(crossed>0)Haptics.Event.ARM else Haptics.Event.DISARM)
       // Mới nhích lên đã dựng hình của từ, chạm gõ bình thường thì không tốn gì.
@@ -1339,8 +1632,11 @@ class Board:InputMethodService(){
         for(a in 0..1)ic?.sendKeyEvent(KeyEvent(ts,ts,a,code,0,KeyEvent.META_SHIFT_ON))
        }else sendDownUpKeyEvents(code)
        moved=true;anchor=event.rawX;vertical=event.rawY
+       taught(Act.CURSOR)
       }
      }
+     // Ngón tay đã nhích sang trái thì chưa tính là giữ phím, để kéo chậm không xóa nhầm từng chữ.
+     if(k=="⌫" && !repeating && !moved && dx< -dp(10)){v.removeCallbacks(repeat);v.postDelayed(repeat,390)}
      if(k=="⌫" && dx<= -dp(36) && languageAllowed && !secureField && !repeating){
       v.removeCallbacks(repeat)
       swiping=true;moved=true
@@ -1364,6 +1660,15 @@ class Board:InputMethodService(){
      v.removeCallbacks(openTools);v.removeCallbacks(holdAlt)
      if(!moved)waiting=null
      flick.move(event.rawX,event.rawY,event.eventTime)
+     // Búng rất nhanh thì điểm đầu tiên vượt ngưỡng có thể chính là lúc nhấc tay.
+     if(!rubbing && done && rubbable() && rubMove(v,flick.dx,flick.rise)){rubbing=true;moved=true;waiting=null}
+     if(rubbing){
+      rubbing=false
+      if(rub!=Rub.NONE){if(done)rubMove(v,flick.dx,flick.rise);rubEnd(flick.dx,done)}
+      hints?.release(v,false,0f)
+      return@setOnTouchListener true
+     }
+     if(rubAsked){rubReset();if(dragErase==null)cancelErase()}
      val offered=offered()
      if(done && !moved && berrySwipe && bare && k=="." && !tool && !secureField && !symbols && !emoji && !numeric &&
         BerryRules.swipe(flick.dx/resources.displayMetrics.density,-flick.rise/resources.displayMetrics.density)==BerryRules.Swipe.DELETE){
@@ -1396,11 +1701,11 @@ class Board:InputMethodService(){
      hints?.release(v,chosen,if(chosen)flick.speed else 0f)
      if(done && k=="⌫" && languageAllowed && !secureField && !repeating && startX-event.rawX>=dp(36)){swiping=true;moved=true}
      if(k=="⌫"){
-      if(done && swiping && startX-event.rawX>=dp(36))finishErase()
+      if(done && swiping && startX-event.rawX>=dp(36)){if(finishErase())taught(Act.DRAG)}
       else cancelErase()
      }
      if(done && !moved){
-      if(chosen){if(k=="Space"){end(" ",choice=resolve(" ",null).alternative?.takeIf{it==offered},fromFlick=true);lastSpace=0;if(!locked){shift=false;updateCase()}} else pick(offered)} else v.performClick()
+      if(chosen){if(k=="Space"){end(" ",choice=resolve(" ",null).alternative?.takeIf{it==offered},fromFlick=true);lastSpace=0;if(!locked){shift=false;updateCase()}} else pick(offered);taught(Act.HINT)} else{v.performClick();if(coach!=null && !tool && choose==null)coach?.again()}
      }}
    };true
   }
@@ -1875,7 +2180,7 @@ class Board:InputMethodService(){
   languages=false;waiting=null
   motion=enabled("motion");press=idx("press");place=idx("hintPlace")
   bar.visibility=View.GONE;bar.removeAllViews()
-  root.drop();root.motion=motion
+  root.drop();root.motion=motion;veil?.drop()
   hints?.clear(motion)
   numberRow=null
   shownShift=null;root.removeAllViews();lines.clear();letters.clear();spaces.clear();manualTools=false;more=false;shiftKey=null
@@ -1898,7 +2203,7 @@ class Board:InputMethodService(){
   if(skin.paper!=null)root.background=skin.paper else root.setBackgroundColor(root.ground)
   val lean=InputPolicy.lean(wide,floating,side,idx("oneHand"))
   val screen=screenTag()
-  val pulled=if(wide && !numeric)Sizes.edges(p.getString(sizeKey(Sizes.edgeKey(screen,split)),p.getString(Sizes.edgeKey(screen,split),null)),split) else null
+  val pulled=if(!floating && !numeric)Sizes.edges(p.getString(sizeKey(Sizes.edgeKey(screen,split)),p.getString(Sizes.edgeKey(screen,split),null)),split) else null
   sides=pulled?:Sizes.start(split,lean,listOf(1f,.55f,1.45f)[idx("gap")])
   val inset=dp(cfg.screenWidthDp*kotlin.math.abs(lean)/100)
   if(pulled!=null && !split){val w=root.width.takeIf{it>0}?:dp(cfg.screenWidthDp);root.setPadding(sides[0]*w/Sizes.FULL,0,(Sizes.FULL-sides[1])*w/Sizes.FULL,0)}
@@ -2054,6 +2359,9 @@ class Board:InputMethodService(){
   toolbar()
  }
  private companion object{
+  /** Vuốt bao nhiêu dp thì nhấc từ lên, và nhấc tay sau bao nhiêu dp thì tính là xóa hoặc lấy lại. */
+  const val RUB_START=36
+  const val RUB_DONE=56
   /** Phím kết thúc một từ, lúc đáng xem lại cả câu. */
   val ENDS=listOf(" ",".",",","!","?")
  }

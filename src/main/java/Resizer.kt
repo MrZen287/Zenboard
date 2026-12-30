@@ -65,7 +65,7 @@ class Resizer(ctx:Context,dark:Boolean,private val host:Host):FrameLayout(ctx){
  }
  override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int){super.onLayout(changed,l,t,r,b);sync()}
  private fun edgeY(i:Int,n:Int)=box.top+box.height()*(if(n==4 && i in 1..2).32f else .5f)
- private fun edgeX(x:Float)=x.coerceIn(box.left+7*d,box.right-7*d)
+ private fun edgeX(x:Float)=x.coerceIn(box.left+minOf(14*d,box.width()/2),box.right-minOf(14*d,box.width()/2))
  private fun spans(e:FloatArray)=if(e.size==4)listOf(e[0] to e[1],e[2] to e[3]) else listOf((if(e.size==2)e[0] else box.left) to if(e.size==2)e[1] else box.right)
  override fun onDraw(c:Canvas){
   if(box.isEmpty)return
@@ -87,7 +87,7 @@ class Resizer(ctx:Context,dark:Boolean,private val host:Host):FrameLayout(ctx){
  }
  /** Chỗ chạm này kéo cái gì. Mép dọc gần tay nhất thắng, rồi tới mép trên, còn lại là cả khối phím. */
  private fun pick(x:Float,y:Float):Int{
-  if(!box.contains(x,y))return NONE
+  if(box.isEmpty || x<box.left || x>=box.right || y<box.top-16*d || y>=box.bottom)return NONE
   val e=host.edges()
   val near=e.indices.minByOrNull{abs(edgeX(e[it])-x)}
   if(near!=null){
@@ -98,25 +98,48 @@ class Resizer(ctx:Context,dark:Boolean,private val host:Host):FrameLayout(ctx){
   if(e.size==4 && host.halves)return if(x<(e[1]+e[2])/2)LEFT else RIGHT
   return BODY
  }
+ private val slop=ViewConfiguration.get(context).scaledTouchSlop
+ private var pending=NONE
+ // A tap belongs to the button. Dragging across it moves the keyboard.
+ override fun onInterceptTouchEvent(e:MotionEvent):Boolean{
+  when(e.actionMasked){
+   MotionEvent.ACTION_DOWN->{
+    pending=pick(e.x,e.y);x0=e.rawX;y0=e.rawY;finger=e.getPointerId(0)
+   }
+   MotionEvent.ACTION_MOVE->if(pending!=NONE && e.pointerCount==1 &&
+      maxOf(abs(e.rawX-x0),abs(e.rawY-y0))>slop){
+    part=pending;held=part;pending=NONE
+    host.grab(this);invalidate()
+    return true
+   }
+   MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_UP->pending=NONE
+  }
+  return false
+ }
  override fun onTouchEvent(e:MotionEvent):Boolean{
   when(e.actionMasked){
    MotionEvent.ACTION_DOWN->{
-    part=pick(e.x,e.y);held=part;finger=e.getPointerId(0);x0=e.rawX;y0=e.rawY
+    pending=NONE;part=pick(e.x,e.y);held=part;finger=e.getPointerId(0);x0=e.rawX;y0=e.rawY
     if(part==NONE)return false
     host.grab(this);invalidate()
    }
-   MotionEvent.ACTION_MOVE->if(part!=NONE){
-    val dx=e.rawX-x0;val dy=e.rawY-y0
+   MotionEvent.ACTION_CANCEL->finish()
+   MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP->if(part!=NONE){
+    val i=e.findPointerIndex(finger)
+    if(i<0){finish();return true}
+    val dx=e.getRawX(i)-x0;val dy=e.getRawY(i)-y0
+    if(e.actionMasked==MotionEvent.ACTION_UP && maxOf(abs(dx),abs(dy))<slop){finish();return true}
     // Kéo từng nửa: đi theo hướng rõ hơn, ngang thì dời nửa đó, dọc thì nâng hạ cả bàn phím.
     if(part==LEFT || part==RIGHT){
-     if(maxOf(abs(dx),abs(dy))<8*d)return true
+     if(maxOf(abs(dx),abs(dy))<8*d){if(e.actionMasked==MotionEvent.ACTION_UP)finish();return true}
      if(abs(dy)>=abs(dx))part=BODY
      else part+=LOCKED
     }
     host.pull(if(part>=LOCKED)part-LOCKED else part,dx,dy)
+    if(e.actionMasked==MotionEvent.ACTION_UP)finish()
    }
    MotionEvent.ACTION_POINTER_UP->if(e.getPointerId(e.actionIndex)==finger)finish()
-   MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->finish()
+
   }
   return true
  }

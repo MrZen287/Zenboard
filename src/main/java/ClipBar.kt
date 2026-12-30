@@ -172,7 +172,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   if(dust==null)strip(c,base)
   if(!words && dust==null)button(c,base)
   dust?.let{d->
-   val t=(now-d.start)/1e9f
+   val t=d.elapsed(now)
    val alive=d.draw(c,t)
    // Thanh trượt xuống khi phần lớn bụi đã bong, bụi vẫn bay tiếp phía trên.
    if(t>d.duration*.5f && !sliding){sliding=true}
@@ -286,6 +286,26 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
   val x=width-sideR-tail/2-u;val y=base+tall/2
   drawClose(c,line,x,y,15*u,dark,cross.x,left())
  }
+ /** Chỗ của viên [clip] trên màn hình và hình của nó, để hiệu ứng thần đèn hút đi. */
+ fun spot(clip:Clip):RectF?{
+  val p=pills.firstOrNull{it.clip===clip && !it.gone}?:return null
+  if(!animated())return null
+  val at=IntArray(2);getLocationOnScreen(at)
+  val x=at[0]+p.x.x-scroll;val y=at[1]+sky+pillTop
+  return RectF(x,y,x+max(20*u,p.w.x),y+pillH)
+ }
+ fun picture(clip:Clip):Bitmap?{
+  val p=pills.firstOrNull{it.clip===clip}?:return null
+  p.size.jump(1f);p.y.jump(0f)
+  val w=max(20*u,p.w.x)
+  return runCatching{Bitmap.createBitmap(ceil(w).toInt(),ceil(pillH).toInt(),Bitmap.Config.ARGB_8888).also{b->
+   val c=Canvas(b)
+   // Nền đặc hơi ngả màu nhấn để hình nổi trên ô nhập trắng lẫn tối.
+   fill.color=if(dark)0xff31486e.toInt() else 0xff9dbcff.toInt()
+   c.drawRoundRect(0f,0f,w,pillH,pillH/2,pillH/2,fill)
+   c.translate(-(p.x.x-scroll),-pillTop);pill(c,p,0f)
+  }}.getOrNull()
+ }
  private var dust:Melt?=null
  private fun vanish(){
   if(!open || words)return
@@ -297,7 +317,7 @@ class ClipBar(ctx:Context,private val paste:(Clip)->Boolean,private val remove:(
    for(p in pills)if(!p.gone){p.x.jump(p.tx);p.w.jump(p.tw);p.size.jump(1f);p.y.jump(0f);pill(c,p,0f)}
   }}.getOrNull()
   open=false
-  if(picture==null){sliding=true}else dust=Melt(picture,sky,u,duration=1.6f,lift=1.25f)
+  if(picture==null){sliding=true}else dust=Melt(picture,sky,u,duration=1.9f,lift=1.25f)
   pills.clear();scroll=0f;speed=0f
   wake();close()
  }

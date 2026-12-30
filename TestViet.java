@@ -532,6 +532,32 @@ class TestViet {
   checkPolicy(InputPolicy.INSTANCE.eraseWordsIn("đẹp  ")==1,"one highlighted word");
   checkPolicy(InputPolicy.INSTANCE.eraseWordsIn("đang đi ")==2,"two highlighted words");
   checkPolicy(InputPolicy.INSTANCE.eraseWordsIn("")==0,"no selection");
+  // Bụi phải rời chỗ ngay: sau 50 ms của hiệu ứng 1,5 giây, phần lớn hạt ở mép phải đã đi được hơn nửa dp.
+  int away=0;
+  for(int i=0;i<100;i++){
+   float q=(.05f/1.5f-MeltCurve.INSTANCE.delay(0f,i/100f,MeltCurve.INSTANCE.sweep(60f)))/.62f;
+   if(q>0 && 43*MeltCurve.INSTANCE.drift(q)>.5f)away++;
+  }
+  checkPolicy(away>=50,"dust starts at once "+away);
+  checkPolicy(MeltCurve.INSTANCE.delay(0f,0f,MeltCurve.SWEEP)==0f && MeltCurve.INSTANCE.sweep(60f)<.11f && MeltCurve.INSTANCE.sweep(400f)==MeltCurve.SWEEP,"first grain waits");
+  var plan=CoachPlan.INSTANCE;
+  checkPolicy(plan.steps(true,true,false).size()==9 && plan.steps(false,false,false).stream().noneMatch(z->z.getAct()==Act.ERASE || z.getAct()==Act.RESTORE || z.getAct()==Act.HINT || z.getAct()==Act.SYMBOLS),"coach only teaches enabled gestures");
+  checkPolicy(plan.steps(true,true,true).stream().anyMatch(z->z.getNote().contains("dấu chấm")),"coach emoji without digits");
+  boolean run=true;
+  for(int i=0;i<100;i++)run&=RevealCurve.INSTANCE.shown(.6f-i*.005f,.045f,.6f)<=RevealCurve.INSTANCE.shown(.6f-(i+1)*.005f,.045f,.6f);
+  checkPolicy(run && RevealCurve.INSTANCE.shown(.6f,.045f,.6f)==0f && RevealCurve.INSTANCE.shown(.045f,.045f,.6f)==1f && RevealCurve.INSTANCE.soft(0)<.1f && RevealCurve.INSTANCE.soft(RevealCurve.STEPS-1)>.9f,"caret reveals the word in order");
+  boolean ease=RevealCurve.INSTANCE.glide(0f)==0f && RevealCurve.INSTANCE.glide(1f)==1f && RevealCurve.INSTANCE.time(1f)<.7f;
+  for(int i=0;i<100;i++)ease&=RevealCurve.INSTANCE.glide((i+1)/100f)>RevealCurve.INSTANCE.glide(i/100f);
+  checkPolicy(ease,"caret run fits before the late paste");
+  checkPolicy(RevealCurve.INSTANCE.clear("quá ","") && RevealCurve.INSTANCE.clear("quá ","\nmai") && !RevealCurve.INSTANCE.clear("quá ","mai") && !RevealCurve.INSTANCE.clear("a\nb",""),"no layer over other text");
+  checkPolicy(RevealCurve.INSTANCE.leave(0f)==1f && RevealCurve.INSTANCE.leave(.02f)==1f && RevealCurve.INSTANCE.leave(.1f)==0f,"drawn word leaves after the real one shows");
+  boolean genie=true;
+  for(int i=0;i<=100;i++)for(int j=0;j<=10;j++){
+   float now=GenieCurve.INSTANCE.row(i/100f,j/10f);
+   genie&=now>=0 && now<=1 && now<=GenieCurve.INSTANCE.row(i/100f,0f) && (i==100 || now<=GenieCurve.INSTANCE.row((i+1)/100f,j/10f));
+  }
+  checkPolicy(genie && GenieCurve.INSTANCE.row(0f,0f)==0f && GenieCurve.INSTANCE.row(1f,1f)==1f && GenieCurve.INSTANCE.row(.03f,0f)>.01f && GenieCurve.INSTANCE.row(GenieCurve.LAND,0f)>.999f,"genie curve");
+  checkPolicy(Math.abs(MeltCurve.INSTANCE.rise(1f)-1f)<1e-5 && Math.abs(MeltCurve.INSTANCE.drift(1f)-1f)<1e-5,"dust full path");
   n++;if(InputPolicy.INSTANCE.eraseLength("Tôi đang đi a",1)!=1 || InputPolicy.INSTANCE.eraseLength("đi a",0)!=0)fail++;
   n++;if(!InputPolicy.INSTANCE.pinned("edit,mic,edit,▣,bad").equals(List.of("edit","▣")))fail++;
   n++;if(!ClipRules.INSTANCE.sensitive("123 456") || !"123456".equals(ClipRules.INSTANCE.otp("OTP 123 456")))fail++;

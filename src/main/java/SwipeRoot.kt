@@ -131,7 +131,8 @@ class SwipeRoot(ctx:Context,private val start:(Float,Float)->Boolean,private val
   if(abs(move)<context.dp(reach) || abs(move)<1.8f*abs(e.y-y) || !accepts(move<0))return false
   taken=true
   // Tính từ chỗ bắt được cú vuốt để trang không nhảy.
-  x=e.x;dx=0f
+  x+=if(move<0)-context.dp(reach) else context.dp(reach)
+  dx=e.x-x
   val left=move<0
   // Đổi trang sau khi cú chạm hiện tại được phân phối xong.
   post{grip=true;if(begin(left)){grip=true;follow()}}
@@ -149,6 +150,7 @@ class SwipeRoot(ctx:Context,private val start:(Float,Float)->Boolean,private val
   val end=e.actionMasked
   if(end==MotionEvent.ACTION_UP || end==MotionEvent.ACTION_CANCEL){
    if(taken){
+    if(end==MotionEvent.ACTION_UP)dx=e.x-x
     val v=speed?.run{computeCurrentVelocity(1000);xVelocity}?:0f
     post{settle(v,end==MotionEvent.ACTION_CANCEL)}
    }

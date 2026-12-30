@@ -1,3 +1,34 @@
+# Zenboard 0.9.13 · mã 52
+
+- Vuốt phải hoàn tác hiển thị chữ theo ngón tay, kéo ngược để ẩn bớt.
+
+- Chỉnh chiều rộng cả trên màn hẹp. Kéo từ vùng nút giữa để nâng hạ và mở rộng vùng chạm mép trên.
+
+# Zenboard 0.9.12 · mã 51
+
+- Vuốt phải lấy lại từ: con trỏ chạy dọc theo từ, tới đâu chữ hiện lại tới đó. Kéo ngược lại thì chữ ẩn đi theo. Nhấc tay thì con trỏ chạy nốt rồi chữ thật vào ô, không chớp.
+
+# Zenboard 0.9.11 · mã 50
+
+- Hướng dẫn lần đầu chạy ngay trên bàn phím thật, trong ô gõ thử của Cài đặt: ngón tay mẫu diễn thao tác, bạn làm theo đúng thì sang bước kế. Gồm vuốt xóa, lấy lại từ, kéo phím xóa, lấy gợi ý, dời con trỏ, ký hiệu, emoji và dán.
+- Vuốt phải lấy lại từ: hạt luôn tụ về đúng chỗ, và giữ tay bao lâu thì từ vẫn không mất.
+- Bấm × là bỏ hẳn, không tự hiện lại. Xem lại trong Cài đặt, mục Trợ giúp, Hướng dẫn sử dụng.
+
+# Zenboard 0.9.10 · mã 49
+
+- Vuốt từ phải sang trái trên phím chữ: từ vừa viết tan dần theo ngón tay. Kéo ngược lại trước khi nhấc tay thì từ tụ về như cũ.
+- Vuốt từ trái sang phải: lấy lại từ vừa xóa. Xóa mấy từ liền nhau thì lấy lại được từng từ, trong 20 giây.
+- Trong lúc vuốt, chữ trên cả bàn phím mờ dần theo quãng kéo rồi hiện lại khi nhấc tay.
+- Chọn một đoạn đã sao chép: đoạn đó thu lại kiểu thần đèn và phóng về đúng con trỏ, chữ hiện ra ở đó. Gõ tiếp ngay thì đoạn được dán trước rồi mới tới chữ mới.
+- Kéo chậm phím ⌫ không còn bị tính nhầm là giữ phím.
+
+# Zenboard 0.9.9 · mã 48
+
+- Kéo ⌫ xóa chữ: chữ tan ngay tại chỗ, đúng cỡ và đúng vị trí của chữ đang hiện. Chữ rã thành hạt ngay từ khung đầu, không vẽ lại nguyên chữ, và chỉ hiện ra khi ứng dụng đã xóa chữ thật nên không còn đậm lên hay giật lùi trước khi tan.
+- Hiệu ứng kéo dài hơn, khoảng 1,9 giây. Xóa một hai từ thì cả từ tan gần như cùng lúc; đoạn dài vẫn quét dần từ phải sang trái.
+- Gõ tiếp trong lúc chữ đang tan: hạt bong ra ngay và nhạt đi để không che chữ mới. Xóa tiếp thì chữ trước vẫn tan nốt.
+- Hạt bay ngay từ khung đầu tiên và được vẽ gom thành mẻ, áp dụng cho cả nút × của thanh dán và hiệu ứng đóng.
+
 # Zenboard 0.9.6 · mã 45
 
 - Vuốt xuống trên bất kỳ phím chữ, số hoặc dấu nào cũng mở bảng ký hiệu, và luôn mở trang thứ nhất. Vuốt lần nữa sang trang hai, lần ba về chữ. Phím số và dấu chỉ nhận vuốt xuống để vuốt ngang trên hàng số vẫn mở emoji.
