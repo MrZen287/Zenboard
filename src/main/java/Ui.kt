@@ -238,7 +238,7 @@ class Page(private val look:Look,title:String,back:(()->Unit)?):LinearLayout(loo
  /** Hai cột: danh sách nằm ngay bên cạnh nên không cần nút quay lại. */
  fun solo(on:Boolean){arrow.visibility=if(on)View.GONE else View.VISIBLE}
  /** Biểu tượng của nhóm, đứng trước tên trang. */
- fun badge(v:View){bar.addView(v,1,LayoutParams(look.dp(34),look.dp(34)).apply{marginStart=look.dp(4);marginEnd=look.dp(4)})}
+ fun badge(v:View){bar.addView(v,1,LayoutParams(look.dp(24),look.dp(24)).apply{marginStart=look.dp(4);marginEnd=look.dp(6)})}
  fun action(v:View){bar.addView(v,LayoutParams(look.dp(48),look.dp(48)))}
  /** Giữ [v] đứng yên dưới thanh tên khi cuộn. */
  fun pin(v:View){fixed.addView(v,LayoutParams(-1,-2).apply{bottomMargin=look.dp(10)})}
@@ -381,15 +381,14 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
   for(row in rows){
    val l=LinearLayout(context)
    if(crown>0f)l.background=Skin.Fret(crown*Skin.FRET)
-   val stretch=skin.metal && row.startsWith("|a s")
-   val side=if(skin.kind!=Skin.BERRY && row.startsWith("|")).5f else 0f
+   val side=if(row.startsWith("|")).5f else 0f
 
    if(side>0)l.addView(Space(context),LayoutParams(0,1,side))
    for(k in row.trim('|').split(" ")){
     val f=KeyFace(context,if(k in SPECIAL && k!="!#1")k else "",skin.dark).apply{
-     tag=k;text=if(k=="_")"" else if(k=="!#1")"!#" else if(skin.metal)k.uppercase() else k
+     tag=k;text=if(k=="_")"" else if(k=="!#1")"1#" else if(skin.metal)k.uppercase() else k
      voice=k=="!#1"
-     this.crown=crown;if(stretch && k=="a")lean=.21f;if(stretch && k=="l")lean=-.21f
+     this.crown=crown
      gravity=Gravity.CENTER;includeFontPadding=false;setTextColor(if(skin.metal && k=="⇧")Skin.ARROW else skin.ink)
       setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,(if(k=="!#1")(if(skin.metal)16.5f else 14f) else if(skin.metal && k.length==1 && k[0] in 'a'..'z')22f else 19f)*(rowHeight/49f).coerceIn(.78f,1f))
       if(bare && legend.isEmpty() && k.length==1 && k[0] in 'a'..'z'){legend=InputPolicy.digit(k[0]);aside=true}
@@ -407,7 +406,7 @@ class MiniBoard(ctx:Context,private val rowHeight:Int,private var rows:List<Stri
       true
      }
     }
-    keys.add(f);l.addView(f,LayoutParams(0,-1,if(k=="_")5f else if(stretch && k in "al")1.5f else if(k in SPECIAL && skin.metal)1.5f else if(k in SPECIAL)1.45f else 1f))
+    keys.add(f);l.addView(f,LayoutParams(0,-1,if(k=="_")5f else if(k in SPECIAL && skin.metal)1.5f else if(k in SPECIAL)1.45f else 1f))
    }
    if(side>0)l.addView(Space(context),LayoutParams(0,1,side))
    addView(l,LayoutParams(-1,context.dp(rowHeight)))

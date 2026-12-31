@@ -256,8 +256,9 @@ class Board:InputMethodService(){
   stopHealing()
   if(visible){watch();timer.postDelayed(heal,420)}
  }
- override fun onDestroy(){sounds.close();tintHost=null;stopHealing();timer.removeCallbacks(backToWords);thinker.shutdown();marker.shutdown();clips.destroy();super.onDestroy()}
+ override fun onDestroy(){stopTranslation();sounds.close();tintHost=null;stopHealing();timer.removeCallbacks(backToWords);thinker.shutdown();marker.shutdown();clips.destroy();super.onDestroy()}
  override fun onFinishInputView(finishingInput:Boolean){
+  stopTranslation()
   resetAlm()
   closing?.clear();stopSizing(false);stopCoach()
   voiceEnd();settleNow();shut=false;genie?.cancel();genie=null;veil?.drop()
@@ -373,7 +374,7 @@ class Board:InputMethodService(){
   lowered=false;sizer=null;hold=-1;stopCoach()
   root=SwipeRoot(this,{_,y->
    val row=numberRow
-   canSwipe=!numeric && !direct && !secureField && !panelOpen && (emoji || row!=null && y>=row.top && y<row.bottom)
+   canSwipe=translation==null && !numeric && !direct && !secureField && !panelOpen && (emoji || row!=null && y>=row.top && y<row.bottom)
    canSwipe
   },{left->canSwipe && left!=emoji},{left->end();emoji=left;symbols=false;drawBoard();if(coach!=null)timer.postDelayed({if(emoji==left)taught(if(left)Act.EMOJI else Act.LETTERS)},450)}).apply{orientation=LinearLayout.VERTICAL}
   hints=HintLayer(root);fx=PressLayer(root);veil=KeyFade(root).also{it.hints=hints}
@@ -393,7 +394,7 @@ class Board:InputMethodService(){
   clipBar=ClipBar(this,{c->
    // Vừa gõ thêm mà gợi ý mới chưa tới thì từ trên thanh là của chữ cũ, không dùng.
    if(c.kind==Clip.Kind.WORD){if(fresh)pick(c.text);return@ClipBar true}
-   if(c.kind==Clip.Kind.ICON){if(fresh)addIcon(c.text);return@ClipBar true}
+   if(c.kind==Clip.Kind.ICON){if(fresh || place<=0 || stay)addIcon(c.text);return@ClipBar true}
    if(c.kind==Clip.Kind.TONE){mark(false);return@ClipBar true}
    if(c.kind==Clip.Kind.ADDRESS){tails.firstOrNull{it.label==c.label && it.add==c.text}?.let(::putTail);return@ClipBar true}
    if(c.kind==Clip.Kind.CODE && !clips.validCode(c)){showClips();return@ClipBar false}
@@ -403,11 +404,11 @@ class Board:InputMethodService(){
    if(c===sampleClip){pour(clipBar?.spot(c),c.text,{clipBar?.picture(c)}){if(ic?.commitText(c.text+" ",1)==true)taught(Act.PASTE)};return@ClipBar true}
    pour(clipBar?.spot(c),c.text,{clipBar?.picture(c)}){if(ic?.commitText(c.text,1)==true){clips.used(c);lastSpace=0}}
    true
-  },{if(it!==samplePhone && it!==sampleClip)clips.remove(it);if(clips.shown.isEmpty()){clips.dismiss();clipBar?.hide()}},{clips.dismiss();if(place>0)timer.postDelayed(backToWords,1450)},::tuckClips,{c->
+  },{if(it!==samplePhone && it!==sampleClip)clips.remove(it);if(clips.shown.isEmpty()){clips.dismiss();showClips()}},::startTranslation,::tuckClips,{c->
    settleNow();end();clipBar?.let{buzz(it,Haptics.Event.KEY)}
    if(c===samplePhone){Toast.makeText(this,"Đúng rồi. Số thật thì chạm là gọi luôn",Toast.LENGTH_SHORT).show();taught(Act.CALL);return@ClipBar}
    if(c.kind==Clip.Kind.PHONE)Reach.call(this,c.text) else Reach.mail(this,c.text)
-  },{clips.left()},{shell?.requestLayout()})
+  },::canTranslate,{shell?.requestLayout()},{if(coach==null)action("▣")})
   bar=LinearLayout(this).apply{gravity=Gravity.CENTER;visibility=View.GONE}
   val shelf=FrameLayout(this).apply{
    closing=CloseEffect(this)
@@ -711,15 +712,263 @@ class Board:InputMethodService(){
   }
  }
  private val backToWords=Runnable{showClips()}
+ private var translation:OfflineTranslation?=null
+ private var translated=""
+ private var translationStart=-1
+ private var sourceView:TranslationLine?=null
+ private var prefix=""
+ private var suffix=""
+ private var knownField=false
+ private var savedDraft:TranslationDraft?=null
+ private var savedField:String?=null
+ private var savedStart=0
+ private var savedOutput=""
+ private var savedPair:Pair<String,String>?=null
+ private var flipped=false
+ private var closingLanguage=false
+ private var menu:PopupMenu?=null
+ private var editorClick=false
+ private var sent=false
+ private var erasingUpper=false
+ private var languageBadge:TextView?=null
+ private val observeEditor=Runnable{syncEditor()}
+ private fun canTranslate()=enabled("translate") && !secureField && !numeric && !emoji && coach==null &&
+  (currentInputEditorInfo?.inputType?:0) and TYPE_MASK_CLASS==TYPE_CLASS_TEXT
+ private fun stopTranslation(){
+  timer.removeCallbacks(observeEditor);menu?.dismiss();menu=null
+  translation?.close();translation=null;sourceView=null;translated="";translationStart=-1
+  knownField=false;prefix="";suffix="";savedDraft=null;savedField=null;savedOutput="";savedPair=null
+  languageBadge=null;editorClick=false;closingLanguage=false;sent=false;erasingUpper=false
+ }
+ private fun leaveTranslation(){
+  val job=translation?:return
+  val old=translated;val start=translationStart
+  val snapshot=if(knownField)prefix+old+suffix else null
+  stopTranslation()
+  savedField=snapshot;savedStart=start;savedOutput=old;savedDraft=job.draft;savedPair=job.from to job.to
+  resetAlm();toolbar();showClips()
+ }
+ private fun flipBadge(v:TextView,closing:Boolean,complete:()->Unit={}){
+  if(!motion || !android.animation.ValueAnimator.areAnimatorsEnabled()){complete();return}
+  val icon=getDrawable(R.drawable.g_translate)?.mutate()?.apply{
+   setTint(skin.ink);setBounds(0,0,dp(20),dp(20))
+  }
+  val label=v.text
+  fun face(showIcon:Boolean){
+   v.text=if(showIcon)"" else label
+   v.setCompoundDrawables(if(showIcon)icon else null,null,null,null)
+   v.setPadding(if(showIcon)dp(22) else 0,0,0,0)
+  }
+  v.cameraDistance=8000f*resources.displayMetrics.density
+  face(!closing)
+  val sign=if(closing)-1f else 1f
+  v.animate().rotationX(90f*sign).setDuration(115).withEndAction{
+   face(closing);v.rotationX=-90f*sign
+   v.animate().rotationX(0f).setDuration(135).withEndAction{complete()}.start()
+  }.start()
+ }
+ private fun startTranslation(){
+  if(!canTranslate())return
+  settleNow();end()
+  val conn=ic?:return
+  val info=conn.getExtractedText(ExtractedTextRequest(),0)
+  val full=info?.takeIf{it.startOffset==0 && it.partialStartOffset<0}?.text?.toString()
+  val resume=full!=null && full==savedField && savedDraft!=null
+  val start=if(resume)savedStart else if(info!=null && info.selectionStart==info.selectionEnd)info.startOffset+info.selectionStart else if(info==null)selection else -1
+  if(start<0 || full!=null && start>full.length){Toast.makeText(this,"Đặt con trỏ vào vị trí cần dịch",0).show();return}
+  val prior=if(resume)savedDraft else null
+  val previousPair=savedPair
+  val output=if(resume)savedOutput else ""
+  stopTranslation()
+  translated=output;translationStart=start
+  knownField=full!=null
+  if(full!=null){prefix=full.take(start);suffix=full.drop(start+output.length)}
+  manualTools=false;more=false;languages=false;clipBar?.drop()
+  val from=p.getString("translateFrom","vi")!!
+  val to=p.getString("translateTo","en")!!
+  val job=OfflineTranslation(from,to,::refreshTranslation,::deliverTranslation)
+  if(prior!=null)job.restore(prior,previousPair!=(from to to))
+  translation=job;flipped=true;toolbar();job.start()
+ }
+ private fun refreshTranslation(){
+  val job=translation?:return
+  suggest()
+  sourceView?.update()
+  if(job.upper)hints?.show(emptyList())
+ }
+ private fun changePair(from:String,to:String){
+  val old=translation?:return
+  if(from==to || old.from==from && old.to==to)return
+  settleNow()
+  val badge=languageBadge
+  fun swap(){
+   if(translation!==old)return
+   old.close()
+   p.edit().putString("translateFrom",from).putString("translateTo",to).apply()
+   val job=OfflineTranslation(from,to,::refreshTranslation,::deliverTranslation)
+   job.restore(old.draft,newPair=true)
+   translation=job;toolbar();job.start()
+   languageBadge?.let{v->if(motion){v.rotationY=-90f;v.animate().rotationY(0f).setDuration(135).start()}}
+  }
+  if(motion && badge!=null)badge.animate().rotationY(90f).setDuration(115).withEndAction{swap()}.start() else swap()
+ }
+ private fun installedLanguages(anchor:View,job:OfflineTranslation){
+  LanguagePacks.installed().addOnCompleteListener{task->
+   if(!anchor.isAttachedToWindow || translation!==job)return@addOnCompleteListener
+   val local=if(task.isSuccessful)task.result.map{it.language}.toSet()+"en" else setOf("en")
+   val picker=PopupMenu(this,anchor)
+   for(code in LanguagePacks.codes.filter{it in local}){
+    if(code!=job.from)picker.menu.add(job.from.uppercase()+" → "+LanguagePacks.name(code)+(if(code==job.to)"  ✓" else "")).setOnMenuItemClickListener{changePair(job.from,code);true}
+   }
+   val sources=picker.menu.addSubMenu("Ngôn ngữ nhập")
+   for(code in LanguagePacks.codes.filter{it in local && it!=job.to}){
+    sources.add(LanguagePacks.name(code)+(if(code==job.from)"  ✓" else "")).setOnMenuItemClickListener{changePair(code,job.to);true}
+   }
+   picker.menu.add("Quản lý gói ngôn ngữ").setOnMenuItemClickListener{
+    startActivity(Intent(this,Settings::class.java).putExtra("page","translate").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP));true
+   }
+   menu=picker;picker.show()
+  }
+ }
+ private fun translationBar(job:OfflineTranslation){
+  if(sourceView?.parent===bar && sourceView?.owner===job){bar.visibility=View.VISIBLE;refreshTranslation();return}
+  bar.removeAllViews();bar.visibility=View.VISIBLE
+  fun item(label:String,w:Int):TextView{
+   val v=TextView(this).apply{
+    text=label;gravity=Gravity.CENTER;setSingleLine();textSize=15f;setTextColor(skin.ink)
+   }
+   bar.addView(v,LinearLayout.LayoutParams(dp(w),dp(44)))
+   return v
+  }
+  languageBadge=item(job.from.uppercase()+"–"+job.to.uppercase(),66).apply{
+   textSize=14f;setTypeface(null,Typeface.BOLD)
+   setTextColor(if(skin.dark)0xff8cbcff.toInt() else 0xff185bc5.toInt())
+   contentDescription="Đảo chiều dịch. Giữ để chọn ngôn ngữ"
+   setOnLongClickListener{installedLanguages(this,job);true}
+   setOnClickListener{changePair(job.to,job.from)}
+  }
+  if(flipped){flipped=false;flipBadge(languageBadge!!,false)}
+  sourceView=TranslationLine(this,job,skin.dark,motion).also{
+   it.setTextColor(skin.ink);bar.addView(it,LinearLayout.LayoutParams(0,dp(44),1f))
+  }
+  item("×",42).apply{
+   textSize=23f;contentDescription="Đóng dịch"
+   setOnClickListener{
+    if(!closingLanguage && translation===job){
+     settleNow();closingLanguage=true
+     flipBadge(languageBadge!!,true){if(translation===job)leaveTranslation()}
+     timer.postDelayed({if(translation===job && closingLanguage)leaveTranslation()},300)
+    }
+   }
+  }
+  refreshTranslation()
+ }
+ @Suppress("DEPRECATION")
+ override fun onViewClicked(focusChanged:Boolean){
+  super.onViewClicked(focusChanged)
+  if(translation!=null && !focusChanged){settleNow();editorClick=true;syncEditor()}
+ }
+ private fun syncEditor(){
+  val job=translation?:return
+  if(secureField)return
+  val info=ic?.getExtractedText(ExtractedTextRequest(),0)?:return
+  if(info.startOffset!=0 || info.partialStartOffset>=0)return
+  val field=info.text?.toString()?:return
+  if(field.isEmpty() && (translated.isNotEmpty() || sent || prefix.isNotEmpty() || suffix.isNotEmpty())){
+   dropPending();prefix="";suffix="";translated="";translationStart=0;sent=false;editorClick=false
+   job.mirror("",true);if(erasingUpper)job.focusTop();erasingUpper=false;return
+  }
+  if(!knownField)return
+  val expected=prefix+translated+suffix
+  if(field!=expected){
+   if(field.length<prefix.length+suffix.length || !field.startsWith(prefix) || !field.endsWith(suffix)){
+    // The host changed text outside the managed area. Never replace unrelated text.
+    leaveTranslation();return
+   }
+   dropPending()
+   translated=field.substring(prefix.length,field.length-suffix.length)
+   job.mirror(translated);erasingUpper=false
+  }
+  if(editorClick || info.selectionStart!=info.selectionEnd || info.selectionStart!=translationStart+translated.length){
+   editorClick=false;job.focusTop()
+  }
+ }
+ private fun directEdit(value:String){
+  val conn=ic?:return
+  erasingUpper=value=="⌫"
+  if(value=="⌫"){
+   if(!conn.getSelectedText(0).isNullOrEmpty())conn.commitText("",1)
+   else if(!conn.deleteSurroundingTextInCodePoints(1,0))sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+  }else conn.commitText(value,1)
+  timer.removeCallbacks(observeEditor);timer.postDelayed(observeEditor,35)
+ }
+ private fun deliverTranslation(result:String,id:Int){
+  val job=translation?:return
+  val v=sourceView?:return
+  if(result==translated){job.landed(id);return}
+  val conn=ic?:return
+  val applyResult=applyResult@{
+   if(translation!==job || job.revision!=id || secureField || conn!==ic)return@applyResult
+   val old=translated
+   val expected=translationStart+old.length
+   val info=conn.getExtractedText(ExtractedTextRequest(),0)
+   val matches=when{
+    knownField && info!=null && info.startOffset==0->info.text?.toString()==prefix+old+suffix
+    info==null->selection==expected
+    else->info.selectionStart==info.selectionEnd && info.startOffset+info.selectionEnd==expected
+   }
+   if(!matches || !knownField && old.isNotEmpty() && conn.getTextBeforeCursor(old.length,0)?.toString()!=old){
+    if(knownField)syncEditor() else leaveTranslation()
+    return@applyResult
+   }
+   // Use the same composing path as typing. Only change the translated suffix.
+   val common=old.commonPrefixWith(result).length
+   val from=translationStart+common
+   val added=result.drop(common)
+   val atEnd=info?.let{it.selectionStart==it.selectionEnd && it.startOffset+it.selectionStart==expected}?: (selection==expected)
+   conn.beginBatchEdit()
+   try{
+    val ok=when{
+     added.isEmpty() && atEnd->conn.deleteSurroundingText(expected-from,0)
+     (from!=expected || !atEnd) && !conn.setSelection(from,expected)->false
+     added.isEmpty()->conn.commitText("",1)
+     conn.setComposingText(clean(added),1)->{conn.finishComposingText();true}
+     else->conn.commitText(added,1)
+    }
+    if(ok){translated=result;job.landed(id)} else leaveTranslation()
+   }finally{conn.endBatchEdit()}
+   Unit
+  }
+  if(result.isEmpty() || v.width==0 || v.height==0){applyResult();return}
+  val incoming=addedTranslation(translated,result)
+  if(incoming.isBlank()){applyResult();return}
+  val xy=IntArray(2);v.getLocationOnScreen(xy)
+  val width=minOf(v.width,dp(24)+kotlin.math.ceil(v.paint.measureText(incoming)).toInt())
+  val right=xy[0]+minOf(v.width,maxOf(width,dp(24)+v.paint.measureText(job.source).toInt()))
+  val box=RectF((right-width).toFloat(),xy[1].toFloat(),right.toFloat(),(xy[1]+v.height).toFloat())
+  pour(box,incoming,{Bitmap.createBitmap(width,v.height,Bitmap.Config.ARGB_8888).also{b->
+   val c=Canvas(b);val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+   paint.color=if(skin.dark)0xff354961.toInt() else 0xffd5e8ff.toInt()
+   c.drawRoundRect(0f,0f,width.toFloat(),v.height.toFloat(),v.height/2f,v.height/2f,paint)
+   paint.color=skin.ink;paint.textSize=v.textSize
+   c.drawText(incoming,dp(12).toFloat(),(v.height-paint.ascent()-paint.descent())/2,paint)
+  }},applyResult)
+ }
+
+ // Remember the user's gesture independently of clipboard expiry and editor changes.
+ private val shelfPinned get()=enabled("shelfPinned",false) && !secureField && !noLearn && !numeric
  private fun showClips(){
+  if(translation!=null){clipBar?.drop();return}
   val view=clipBar?:return
-  if(sizer!=null || panelOpen || manualTools || offering || (inlineViews.isNotEmpty() && raw.isEmpty()) || secureField || !isInputViewShown){view.drop();return}
+  if(sizer!=null || panelOpen || manualTools || (offering && !shelfPinned) || (inlineViews.isNotEmpty() && raw.isEmpty()) || secureField || !isInputViewShown){view.drop();return}
   if(coach?.step?.act==Act.CALL){view.show(listOf(samplePhone));return}
   if(coach?.step?.act==Act.PASTE || sampleUp && coach?.step?.act==Act.CLIPS){view.show(listOf(sampleClip));return}
-  val copied=clips.shown
+  if(shelfPinned){view.show(clips.shown,forced=true);return}
+  // Từ gợi ý nằm trên phím thì thanh chỉ hiện khi có emoji hợp với chữ đang gõ.
+  if(place<=0 && perched.isNotEmpty() && !emoji && !symbols){view.show(perched.map{Clip(it,it,Clip.Kind.ICON,0L)},true);return}
   // Đang gõ dở thì nhường thanh cho từ gợi ý.
-  if(place>0 && !direct && !clips.called && enabled("spell") && (raw.isNotEmpty() || copied.isEmpty()))view.show(if(emoji || symbols)emptyList() else strip(),true)
-  else view.show(copied)
+  if(place>0 && !direct && enabled("spell"))view.show(if(emoji || symbols)emptyList() else strip(),true)
+  else view.hide()
  }
  /** Vuốt lên từ hàng số: thanh dán trượt lên, kể cả khi đoạn đó đã chép từ lâu hoặc thanh đã bị đóng. */
  private fun callClips(){
@@ -730,7 +979,8 @@ class Board:InputMethodService(){
   }
   if(view.clipping)return
   timer.removeCallbacks(backToWords)
-  if(!clips.summon()){Toast.makeText(this,"Chưa có gì trong bộ nhớ tạm",Toast.LENGTH_SHORT).show();return}
+  if(!clips.summon())return
+  p.edit().putBoolean("shelfPinned",true).apply()
   // Thanh dán dùng chung chỗ với thanh công cụ và các gợi ý khác, nên dọn chỗ trước.
   end();manualTools=false;more=false;languages=false;inlineEpoch++;inlineViews.clear();forgetting=""
   calm();if(tails.isNotEmpty()){hushed=true;refresh()}
@@ -740,6 +990,7 @@ class Board:InputMethodService(){
  /** Kéo xuống: thanh trượt xuống, đoạn đã chép vẫn còn để gọi lại. */
  private fun tuckClips(){
   sampleUp=false
+  p.edit().putBoolean("shelfPinned",false).apply()
   clips.tuck();clipBar?.hide()
   if(place>0)timer.postDelayed(backToWords,450)
  }
@@ -767,6 +1018,8 @@ class Board:InputMethodService(){
   }
  }
  override fun onStartInput(info:EditorInfo,restarting:Boolean){
+  val same=restarting && currentInputEditorInfo?.packageName==info.packageName && currentInputEditorInfo?.fieldId==info.fieldId && !ClipController.protectedField(info)
+  if(!same)stopTranslation() else if(translation!=null)timer.post(observeEditor)
   cancelLesson()
   resetAlm()
   // Ứng dụng nạp lại chính ô đang gõ thì làm nốt việc đang chờ, sang ô khác thì bỏ.
@@ -784,7 +1037,7 @@ class Board:InputMethodService(){
   }.getOrDefault(false)
   if(healing && info.packageName!=host)stopHealing()
   waiting=null
-  if(!restarting){clear();faces=emptyList();typedFace="";total="";bareLine=false;forget();declined="";symbols=false;emoji=false;locked=false;lastSpace=0;next=false;resetWords();trail.clear();rejected.clear()}
+  if(!restarting){clear();perched=emptyList();stay=false;faces=emptyList();typedFace="";total="";bareLine=false;forget();declined="";symbols=false;emoji=false;locked=false;lastSpace=0;next=false;resetWords();trail.clear();rejected.clear()}
   // Gửi xong thì nhiều ứng dụng làm trống ô rồi mở lại chính ô đó.
   // Trình duyệt cũng báo mở lại như vậy khi chuyển sang ô khác. Chữ không còn khớp nghĩa là đã rời địa chỉ vừa gõ.
   if(restarting && wrote.let{it!=null && info.getInitialTextBeforeCursor(Address.MOST,0)?.toString().orEmpty().endsWith(it)==false}){if(!erasing)keepAddress(false);touched=false;erasing=false;hushed=false;wrote=null}
@@ -841,6 +1094,7 @@ class Board:InputMethodService(){
   mainExecutor.execute{syncCoach()}
  }
  override fun onFinishInput(){
+  stopTranslation()
   cancelLesson()
   resetAlm()
   settleNow()
@@ -853,6 +1107,10 @@ class Board:InputMethodService(){
   selection=if(s==e)s else -1
   if(s==e && s==dustAt)dust?.begin()
   if(s==e && s!=os)flying.toList().forEach{it.landed(s)}
+  if(translation!=null){
+   timer.removeCallbacks(observeEditor);timer.post(observeEditor)
+   return
+  }
   if(dragErase!=null)return
   if(s==0 && e==0 && touched && !erasing && !wrote.isNullOrBlank() && ic?.getTextAfterCursor(1,0).isNullOrEmpty())keepAddress(false)
   if(s!=os || e!=oe)follow()
@@ -1371,7 +1629,8 @@ class Board:InputMethodService(){
   }finally{conn.endBatchEdit();toolbar()}
  }
  private fun back(){
-  cancelLesson()
+  translation?.let{if(it.upper)directEdit("⌫") else it.input("⌫",options);return}
+  cancelLesson();stay=false;loose=false
   forgetting="";touched=true;erasing=true;own=false
   if(next){next=false;toolbar()}
   val u=undo
@@ -1409,8 +1668,15 @@ class Board:InputMethodService(){
   return true
  }
  private fun type(text:String){
+  translation?.let{
+   if(it.upper)directEdit(text) else it.input(text,options)
+   if(!locked && shift){shift=false;updateCase()}
+   return
+  }
   dropInvite()
   calm()
+  stay=false
+  tighten(text)
   val c=text.singleOrNull()
   val now=android.os.SystemClock.uptimeMillis()
   forgetting=""
@@ -1430,7 +1696,10 @@ class Board:InputMethodService(){
    ic?.deleteSurroundingText(1,0);end(". ");shift=enabled("caps")
   }else{
    val punct=text in listOf(".",",","!","?",":",";")
-   if(punct && enabled("smart") && raw.isEmpty() && ic?.getTextBeforeCursor(2,0)?.let{it.length==2 && it[0].isLetterOrDigit() && it[1]==' '}==true)ic?.deleteSurroundingText(1,0)
+   if(punct && enabled("smart") && raw.isEmpty() && ic?.getTextBeforeCursor(2,0)?.let{it.length==2 && it[0].isLetterOrDigit() && it[1]==' '}==true){
+    // Dấu : và ; có thể mở đầu mặt cười như :)), nên chưa vội bỏ dấu cách phía trước.
+    if(text in ":;" && !enabled("space",false))loose=true else ic?.deleteSurroundingText(1,0)
+   }
    end(text+if(punct && enabled("space",false))" " else "")
    if((text in listOf(".","!","?") || text==" " && dotted) && !address && enabled("caps"))shift=true
   }
@@ -1445,6 +1714,18 @@ class Board:InputMethodService(){
    if(text in ENDS)look()
   }
   sense(text,plain,word)
+ }
+ /** Vừa gõ dấu hai chấm hay chấm phẩy sau một dấu cách. Phím kế tiếp là dấu cách thì đúng là dấu câu, lúc đó mới kéo sát vào chữ. */
+ private var loose=false
+ private fun tighten(text:String){
+  if(!loose)return
+  loose=false
+  if(text!=" " || raw.isNotEmpty())return
+  val conn=ic?:return
+  val end=conn.getTextBeforeCursor(3,0)?.toString()?:return
+  if(end.length==3 && end[0].isLetterOrDigit() && end[1]==' ' && end[2] in ":;"){
+   conn.beginBatchEdit();conn.deleteSurroundingText(2,0);conn.commitText(end.substring(2),1);conn.endBatchEdit()
+  }
  }
  /** Số trong kiểu VNI: thêm dấu nếu có tác dụng lên chữ đang gõ, không thì là chữ số thường. */
  private fun tone(c:Char):Boolean{
@@ -1471,6 +1752,14 @@ class Board:InputMethodService(){
   }
  }
  private fun action(k:String){
+  if(translation!=null && k=="↵"){
+   settleNow()
+   if(translation?.dirty==true){Toast.makeText(this,"Đang dịch, đợi kết quả trước khi gửi",0).show();return}
+   sent=true
+   if(!sendDefaultEditorAction(true)){translation?.focusTop();directEdit("\n");sent=false}
+   timer.postDelayed(observeEditor,150)
+   return
+  }
   removed.clear()
   val returnToLetters=quickSymbols && symbols && k.length==1 && k !in "⌫↵⇧☺"
   if(k in listOf("ABC","!#1","grid"))quickSymbols=false
@@ -1483,7 +1772,8 @@ class Board:InputMethodService(){
     sendKeyChar('\n')
     if(!direct && enabled("caps") && (currentInputEditorInfo?.inputType?:0) and TYPE_TEXT_FLAG_CAP_SENTENCES!=0){shift=true;updateCase()}
    }}
-   "123","ABC","!#1"->if(emoji)root.turn(false) else{end();symbols=!symbols;horizontalDigits=false;symbolPage=0;drawBoard()}
+   "!#1"->if(emoji)root.turn(false) else flip()
+   "123","ABC"->if(emoji)root.turn(false) else flip()
    "grid"->{horizontalDigits=!horizontalDigits;symbolPage=0;drawBoard()}
    "1/2","2/2"->{symbolPage=1-symbolPage;drawBoard()}
    "☺"->root.turn(!emoji)
@@ -1617,9 +1907,12 @@ class Board:InputMethodService(){
   val now=android.os.SystemClock.uptimeMillis()
   ic?.sendKeyEvent(KeyEvent(now,now,if(on)KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SHIFT_LEFT,0,if(on)KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE))
  }
- private fun move(k:String,meta:Int)=press(when(k){
+ private fun move(k:String,meta:Int){
+  translation?.let{if(!it.upper){it.move(k,meta!=0);return}}
+  press(when(k){
   "left"->KeyEvent.KEYCODE_DPAD_LEFT;"right"->KeyEvent.KEYCODE_DPAD_RIGHT;"up"->KeyEvent.KEYCODE_DPAD_UP
   "down"->KeyEvent.KEYCODE_DPAD_DOWN;"home"->KeyEvent.KEYCODE_MOVE_HOME;else->KeyEvent.KEYCODE_MOVE_END},meta)
+ }
  private fun editing(k:String,marking:Boolean){
   // Ô nhập chỉ bôi đen khi thấy phím Shift được giữ thật, cờ đi kèm phím mũi tên là chưa đủ.
   if(marking && k in listOf("left","right","up","down","home","end")){shiftHeld(true);move(k,KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON);shiftHeld(false);root.let{buzz(it,Haptics.Event.KEY)};return}
@@ -1635,6 +1928,10 @@ class Board:InputMethodService(){
    "close"->{panelOpen=false;drawBoard();showClips()}
   }
  }
+ /** Đổi giữa bảng chữ và bảng số, ký hiệu. */
+ private fun flip(){end();quickSymbols=false;symbols=!symbols;horizontalDigits=false;symbolPage=0;drawBoard()}
+ /** Nhấn giữ phím 1# là nói. Ô mật khẩu hoặc máy không nghe được thì chạm vẫn mở ký hiệu như phím thường. */
+ private val hears get()=!secureField && (Giong.has(this) || VoicePanel.available(this))
  private fun speak(){
   if(secureField)return
   end()
@@ -1670,7 +1967,7 @@ class Board:InputMethodService(){
    glassSpring=if(skin.kind==Skin.GLASS && !skin.eco)skin.spring else -1f
    tag=k;gravity=Gravity.CENTER;isSingleLine=true
    if(k=="grid"){isSingleLine=false;maxLines=2}
-   text=when(k){"!#1"->"!#";"grid"->"1 2\n3 4";"Space"->"";"↵"->when(enterAction()){3->"⌕";4->"➤";else->k};else->k}
+   text=when(k){"!#1"->"1#";"grid"->"1 2\n3 4";"Space"->"";"↵"->when(enterAction()){3->"⌕";4->"➤";else->k};else->k}
    includeFontPadding=false;press=this@Board.press;plain=skin.kind==Skin.SAMSUNG && skin.photo==null
    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,when{
     metal && (alpha || k==".")->25.5f
@@ -1708,7 +2005,26 @@ class Board:InputMethodService(){
   var asked:Ask?=null
   fun offered()=if(asked!=null && ask===asked && fresh)v.prediction else ""
   var target=k
-  var vertical=0f;var selecting=false
+  var vertical=0f;var tracking=false
+  var pad:TextView?=null
+  var edge=""
+  val glide=object:Runnable{
+   override fun run(){
+    if(tracking && edge.isNotEmpty() && v.isPressed && v.isAttachedToWindow && isInputViewShown){
+     move(edge,0);v.postDelayed(this,115)
+    }
+   }
+  }
+  fun stopPad(){v.removeCallbacks(glide);edge="";pad?.let{root.overlay.remove(it)};pad=null;tracking=false}
+  fun startPad(){
+   if(translation==null)end();tracking=true;buzz(v,Haptics.Event.ARM)
+   pad=TextView(this).apply{
+    text="↕    Trackpad    ↔";gravity=Gravity.CENTER;textSize=18f
+    setTextColor(skin.ink);setBackgroundColor(if(skin.dark)0xe5101318.toInt() else 0xeff7f8fa.toInt())
+    measure(View.MeasureSpec.makeMeasureSpec(root.width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(root.height,View.MeasureSpec.EXACTLY))
+    layout(0,0,root.width,root.height);root.overlay.add(this)
+   }
+  }
   var swiping=false
   var repeating=false
   var holds=false
@@ -1717,19 +2033,20 @@ class Board:InputMethodService(){
     moved=true;waiting=null
     when{
      modeKey->speak()
-     k=="Space" && enabled("spaceSelect",false)->{end();selecting=true;buzz(v,Haptics.Event.ARM)}
+     k=="Space" && enabled("trackpad") ->startPad()
      k=="Space"->{end();languages=true;manualTools=true;toolbar();showClips()}
      else->toggleTools()
     }
    }
   }
   if(modeKey && !secureField){
-   v.label="${if(k=="ABC")k else "Ký hiệu"}, giữ để nhập giọng nói"
-   v.voice=k=="!#1"
+   val mic=k=="!#1" && hears
+   v.label=if(mic)"Số và ký hiệu, giữ để nói" else if(k=="ABC")"Bàn phím chữ, giữ để nói" else "Số và ký hiệu"
+   v.voice=mic
    v.gleam=v.voice && motion
    v.setOnLongClickListener{speak();true}
   }
-  if(k=="Space" && !secureField && languageAllowed)v.label=if(enabled("spaceSelect",false))"Giữ rồi kéo để chọn chữ" else "Dấu cách, giữ để chọn kiểu gõ"
+  if(k=="Space" && !secureField && !numeric)v.label=if(enabled("trackpad"))"Giữ để bật trackpad, vuốt ngang để đi theo từ" else "Dấu cách, giữ để chọn kiểu gõ"
   if(k=="," && !tool && enabled("tools")){
    v.label="Dấu phẩy, giữ để mở tiện ích"
    v.setOnLongClickListener{toggleTools();true}
@@ -1741,19 +2058,56 @@ class Board:InputMethodService(){
   var anchor=0f
   val repeat=object:Runnable{override fun run(){if(v.isPressed && v.isAttachedToWindow){repeating=true;moved=true;back();v.postDelayed(this,65)}}}
   val letter=alpha && choose==null
+  var sourceDrag:OfflineTranslation?=null
+  var sourceDirection=0
+  fun sourceSwipe(dx:Float,rise:Float,release:Boolean,cancel:Boolean):Boolean{
+   val job=translation
+   val drag=sourceDrag
+   if(drag!=null && (drag!==job || drag.upper || cancel)){
+    drag.erase.cancel();sourceDrag=null;sourceDirection=0
+    sourceView?.update();return true
+   }
+   if(job==null || job.upper || secureField || cancel || tool || repeating || emoji)return false
+   val eraseKey=k=="⌫"
+   if(!eraseKey && !(berrySwipe && !numeric && (letter || k.length==1 && k !in "⇧↵☺")))return false
+   val threshold=dp(if(eraseKey)36 else RUB_START)
+   if(drag==null){
+    if(moved || kotlin.math.abs(dx)<threshold || kotlin.math.abs(dx)<=1.65f*kotlin.math.abs(rise) || eraseKey && dx>0)return false
+    sourceDrag=job;sourceDirection=if(dx<0)-1 else 1
+    moved=true;waiting=null;v.removeCallbacks(repeat);v.removeCallbacks(holdAlt);v.removeCallbacks(openTools)
+    hints?.release(v,false,0f);fx?.release(v,true)
+   }
+   val distance=sourceDirection*dx
+   val count=if(distance<threshold)0 else if(eraseKey)eraseCount(distance) else 1
+   if(release){
+    val restore=sourceDirection>0
+    sourceDrag=null;sourceDirection=0;job.erase.cancel()
+    if(count==0 || !job.deleteGesture(count,restore))sourceView?.update()
+    fx?.tell(v,"")
+   }else if(count!=steps){
+    steps=count
+    val n=job.erase.show(job.draft,if(sourceDirection<0)count else 0)
+    sourceView?.update();buzz(v,Haptics.Event.STEP)
+    fx?.tell(v,when{count==0->"Thả để hủy";sourceDirection>0->"Khôi phục";n>0->"Xóa $n từ";else->""})
+   }
+   return true
+  }
   var rubbing=false
-  fun rubbable()=letter && !moved && berrySwipe && !tool && languageAllowed && !secureField && !numeric && !emoji && !symbols && !flick.held
+  fun rubbable()=translation?.upper!=false && letter && !moved && berrySwipe && !tool && languageAllowed && !secureField && !numeric && !emoji && !symbols && !flick.held
   val digit=k.length==1 && k[0].isDigit() && choose==null && !tool
   /** Vuốt dọc trên hàng số: lên thì gọi thanh dán, xuống thì ẩn thanh đang hiện. */
   fun shelved():Boolean{
-   if(!digit || moved || numeric || emoji || secureField || panelOpen || sizer!=null)return false
+   if(!(digit || (bare && letter && v.legend.isNotEmpty())) || moved || numeric || emoji || secureField || panelOpen || sizer!=null)return false
    val side=1.45f*kotlin.math.abs(flick.dx)
-   val up=flick.rise>dp(20) && flick.rise>side
-   val down=!up && -flick.rise>dp(20) && -flick.rise>side && clipBar?.clipping==true
+   val up=translation==null && (digit || offered().isEmpty()) && flick.rise>dp(20) && flick.rise>side
+   val down=!up && -flick.rise>dp(20) && -flick.rise>side && (clipBar?.clipping==true || translation!=null && shelfPinned)
    if(!up && !down)return false
    moved=true;waiting=null;v.removeCallbacks(holdAlt);v.removeCallbacks(openTools);fx?.release(v,true)
    buzz(v,Haptics.Event.STEP)
-   if(up)callClips() else tuckClips()
+   if(up)callClips() else{
+    if(translation!=null){settleNow();leaveTranslation()}
+    tuckClips()
+   }
    return true
   }
   var tap:FloatArray?=null
@@ -1772,11 +2126,11 @@ class Board:InputMethodService(){
      // Sắp có chữ mới ở chỗ vừa xóa: hạt còn dính phải bong ra ngay và nhạt đi để không che chữ.
      if(k!="⌫" && flying.isNotEmpty()){flying.forEach{it.hurry()}}
      // Tọa độ trên màn hình: tọa độ trong phím bị xê dịch khi phím đang nhún.
-     vertical=event.rawY;selecting=false;anchor=event.rawX;startX=event.rawX;startTime=event.eventTime;asked=if(choose==null && !tool)ask else null;steps=0
+     vertical=event.rawY;tracking=false;anchor=event.rawX;startX=event.rawX;startTime=event.eventTime;asked=if(choose==null && !tool)ask else null;steps=0
      flick.start(event.rawX,event.rawY,event.eventTime)
      target=if(letter)aimed(v,event.x,event.y) else k
      tap=if(letter && !direct && !secureField && !options.vni)fits(v,event.x,event.y,event.eventTime) else null
-     if(k=="⌫" && languageAllowed && !secureField){
+     if(k=="⌫" && languageAllowed && !secureField && translation?.upper!=false){
       cancelErase();eraseLeft=-1f;trackingErase=true
       if(motion)ic?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)
      }
@@ -1784,12 +2138,11 @@ class Board:InputMethodService(){
      if(motion && skin.kind==Skin.GLASS && !tool && !secureField && press!=PressLayer.OFF && press!=PressLayer.GLOW)fx?.play(PressLayer.GLOW,v,event.x,event.y,"")
      if(motion && !tool)fx?.play(if(secureField && press==PressLayer.BUBBLE)PressLayer.GLOW else press,v,event.x,event.y,if(k.length==1 && k !in "⌫⇧↵")v.text.toString() else "",true)
      if(choose==null && !tool && (k=="Space" || k.length==1 && k !in "⇧↵"))waiting=commit
-     holds=!tool && (k=="," && enabled("tools") || !secureField && (modeKey || k=="Space" && !emoji && !numeric && languageAllowed))
+     holds=(translation==null || k=="Space" && enabled("trackpad")) && !tool && (k=="," && enabled("tools") || !secureField && (modeKey || k=="Space" && !emoji && !numeric && (enabled("trackpad") || languageAllowed)))
      if(holds)v.postDelayed(openTools,420)
      if(v.legend.isNotEmpty() || hold!=null)v.postDelayed(holdAlt,if(hold!=null)500 else 400)
-     if(!noLearn && !tool)sounds.play(target)
-     // Thanh từ gợi ý dùng chung chỗ: gõ chữ mới thì trả thanh cho nó.
-     if(letter && place>0 && clips.called)clips.rest()
+     // Phím micro không kêu, để tiếng phím không lọt vào câu nói.
+     if(!noLearn && !tool && !v.voice)sounds.play(target)
      buzz(v,Haptics.Event.KEY)
      if(k=="⌫")v.postDelayed(repeat,390)
     }
@@ -1802,6 +2155,10 @@ class Board:InputMethodService(){
      val crossed=flick.move(event.rawX,event.rawY,event.eventTime)
      val side=kotlin.math.abs(flick.dx)
      if(kotlin.math.abs(flick.rise)>dp(10) || side>dp(10)){v.removeCallbacks(holdAlt);v.removeCallbacks(openTools);holds=false}
+     if(translation?.upper==false && k=="⌫" && !repeating && !moved && flick.dx< -dp(10)){
+      v.removeCallbacks(repeat);v.postDelayed(repeat,390)
+     }
+     if(sourceSwipe(flick.dx,flick.rise,false,false))return@setOnTouchListener true
      if(shelved())return@setOnTouchListener true
      if(rubbing && rub==Rub.NONE)return@setOnTouchListener true
      if(rubbing || rubbable()){
@@ -1810,7 +2167,7 @@ class Board:InputMethodService(){
        return@setOnTouchListener true
       }
      }
-     if(offered().isNotEmpty() && !moved && !secureField && !direct){
+     if(offered().isNotEmpty() && !moved && !secureField && (!direct || translation!=null)){
       if(crossed!=0)buzz(v,if(crossed>0)Haptics.Event.ARM else Haptics.Event.DISARM)
       // Mới nhích lên đã dựng hình của từ, chạm gõ bình thường thì không tốn gì.
       if(flick.rise>dp(2))hints?.touch(v)
@@ -1819,26 +2176,38 @@ class Board:InputMethodService(){
      }
      if(k=="Space" || k=="⌫"){
      val dx=event.rawX-anchor
-     if(k=="Space" && !languages && !emoji && !secureField && (selecting || moved || !(flick.held && offered().isNotEmpty()))){
+     if(k=="Space" && !languages && !emoji && !numeric && !secureField){
       val dy=event.rawY-vertical
-      val code=when{
-       kotlin.math.abs(dy)>dp(24) && kotlin.math.abs(dy)>kotlin.math.abs(dx)->if(dy>0)KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
-       kotlin.math.abs(dx)>dp(15)->if(dx>0)KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-       else->0
-      }
-      if(code!=0){
-       waiting=null;if(!moved)end()
-       if(selecting){
-        val ts=android.os.SystemClock.uptimeMillis()
-        for(a in 0..1)ic?.sendKeyEvent(KeyEvent(ts,ts,a,code,0,KeyEvent.META_SHIFT_ON))
-       }else sendDownUpKeyEvents(code)
-       moved=true;anchor=event.rawX;vertical=event.rawY
+      if(tracking){
+       val sx=dp(10);val sy=dp(17)
+       val nx=(dx/sx).toInt().coerceIn(-10,10);val ny=(dy/sy).toInt().coerceIn(-6,6)
+       repeat(kotlin.math.abs(ny)){move(if(ny>0)"down" else "up",0)}
+       repeat(kotlin.math.abs(nx)){move(if(nx>0)"right" else "left",0)}
+       anchor+=nx*sx;vertical+=ny*sy
+       // Sát mép dưới không còn chỗ kéo tiếp. Giữ ở mép để đi tiếp từng dòng.
+       val direction=when{
+        event.y>=v.height+dp(3)->"down"
+        event.y+v.top+(v.parent as View).top<dp(10)->"up"
+        event.rawX<dp(12)->"left"
+        event.rawX>resources.displayMetrics.widthPixels-dp(12)->"right"
+        else->""
+       }
+       if(direction!=edge){
+        v.removeCallbacks(glide);edge=direction
+        if(edge.isNotEmpty())v.postDelayed(glide,380)
+       }
+      }else if(kotlin.math.abs(dx)>=dp(23) && kotlin.math.abs(dx)>kotlin.math.abs(dy)){
+       if(!moved){waiting=null;if(translation==null)end()}
+       moved=true
+       val count=(dx/dp(23)).toInt().coerceIn(-6,6)
+       repeat(kotlin.math.abs(count)){move(if(dx>0)"right" else "left",KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)}
+       anchor+=count*dp(23);vertical=event.rawY
        taught(Act.CURSOR)
       }
      }
      // Ngón tay đã nhích sang trái thì chưa tính là giữ phím, để kéo chậm không xóa nhầm từng chữ.
-     if(k=="⌫" && !repeating && !moved && dx< -dp(10)){v.removeCallbacks(repeat);v.postDelayed(repeat,390)}
-     if(k=="⌫" && dx<= -dp(36) && languageAllowed && !secureField && !repeating){
+     if(translation?.upper!=false && k=="⌫" && !repeating && !moved && dx< -dp(10)){v.removeCallbacks(repeat);v.postDelayed(repeat,390)}
+     if(translation?.upper!=false && k=="⌫" && dx<= -dp(36) && languageAllowed && !secureField && !repeating){
       v.removeCallbacks(repeat)
       swiping=true;moved=true
      }
@@ -1855,12 +2224,18 @@ class Board:InputMethodService(){
     MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_UP->{
      // Máy bận thì lệnh giữ phím tới trễ hơn lúc nhấc tay: vẫn tính là giữ, không gõ ra ký tự.
      if(holds && event.actionMasked==MotionEvent.ACTION_UP && event.eventTime-startTime>=420)openTools.run()
+     if(tracking)stopPad()
+     if(k=="Space" && !moved && !secureField && !numeric && !emoji && event.actionMasked==MotionEvent.ACTION_UP &&
+        kotlin.math.abs(event.rawX-anchor)>=dp(23) && kotlin.math.abs(event.rawX-anchor)>kotlin.math.abs(event.rawY-vertical)){
+      waiting=null;moved=true;if(translation==null)end();move(if(event.rawX>anchor)"right" else "left",KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
+     }
      v.removeCallbacks(repeat);v.isPressed=false;v.touchFeedback(false,motion)
      fx?.release(v);if(k=="⌫")fx?.tell(v,"")
      val done=event.actionMasked==MotionEvent.ACTION_UP
      v.removeCallbacks(openTools);v.removeCallbacks(holdAlt)
      if(!moved)waiting=null
      flick.move(event.rawX,event.rawY,event.eventTime)
+     if(sourceSwipe(flick.dx,flick.rise,true,!done))return@setOnTouchListener true
      if(done && shelved())return@setOnTouchListener true
      // Búng rất nhanh thì điểm đầu tiên vượt ngưỡng có thể chính là lúc nhấc tay.
      if(!rubbing && done && rubbable() && rubMove(v,flick.dx,flick.rise)){rubbing=true;moved=true;waiting=null}
@@ -1872,11 +2247,11 @@ class Board:InputMethodService(){
      }
      if(rubAsked){rubReset();if(dragErase==null)cancelErase()}
      val offered=offered()
-     if(done && !moved && berrySwipe && bare && k=="." && !tool && !secureField && !symbols && !emoji && !numeric &&
+     if(done && !moved && translation==null && berrySwipe && bare && k=="." && !tool && !secureField && !symbols && !emoji && !numeric &&
         BerryRules.swipe(flick.dx/resources.displayMetrics.density,-flick.rise/resources.displayMetrics.density)==BerryRules.Swipe.DELETE){
       root.turn(true);return@setOnTouchListener true
      }
-     if(done && !moved && berrySwipe && !tool && languageAllowed && !secureField && !numeric && !emoji &&
+     if(done && !moved && translation?.upper!=false && berrySwipe && !tool && languageAllowed && !secureField && !numeric && !emoji &&
       (letter || k.length==1 && k !in "⌫↵⇧☺") && event.eventTime-startTime<650){
       val d=resources.displayMetrics.density
       // Phím số và dấu chỉ nhận vuốt xuống, để vuốt ngang trên hàng số vẫn mở emoji như cũ.
@@ -1892,15 +2267,15 @@ class Board:InputMethodService(){
        return@setOnTouchListener true
       }
      }
-     val chosen=done && !moved && offered.isNotEmpty() && flick.picks() && !direct && !secureField
+     val chosen=done && !moved && offered.isNotEmpty() && flick.picks() && (!direct || translation!=null) && !secureField
      hints?.release(v,chosen,if(chosen)flick.speed else 0f)
-     if(done && k=="⌫" && languageAllowed && !secureField && !repeating && startX-event.rawX>=dp(36)){swiping=true;moved=true}
+     if(translation?.upper!=false && done && k=="⌫" && languageAllowed && !secureField && !repeating && startX-event.rawX>=dp(36)){swiping=true;moved=true}
      if(k=="⌫"){
       if(done && swiping && startX-event.rawX>=dp(36)){if(finishErase())taught(Act.DRAG)}
       else cancelErase()
      }
      if(done && !moved){
-      if(chosen){if(k=="Space"){end(" ",choice=resolve(" ",null).alternative?.takeIf{it==offered},fromFlick=true);lastSpace=0;if(!locked){shift=false;updateCase()}} else pick(offered);taught(Act.HINT)} else{v.performClick();if(coach!=null && !tool && choose==null && !(coach?.step?.act==Act.MATH && total.isNotEmpty()))coach?.again()}
+      if(chosen){if(translation!=null){translation?.accept(offered);if(!locked){shift=false;updateCase()}} else if(k=="Space"){end(" ",choice=resolve(" ",null).alternative?.takeIf{it==offered},fromFlick=true);lastSpace=0;if(!locked){shift=false;updateCase()}} else pick(offered);taught(Act.HINT)} else{v.performClick();if(coach!=null && !tool && choose==null && !(coach?.step?.act==Act.MATH && total.isNotEmpty()))coach?.again()}
      }}
    };true
   }
@@ -1989,8 +2364,11 @@ class Board:InputMethodService(){
  private fun question(m:WordModel?,predict:Boolean=true)=Ask(raw,shown,previous,before,context(),options,literal,englishWord,predict,next,personal,kind,
   enabled("enTips"),enabled("phrase") && !address,place>0,idx("level")==2,shown.lowercase() in rejected,m,if(literal)Touches.NONE else touches,speller)
  private fun suggest(){
-  val predict=!direct && !secureField && !emoji && !symbols && enabled("spell")
-  val now=question(model,predict)
+  val job=translation
+  if(job==null)perch()
+  val predict=(!direct || job!=null) && !secureField && !emoji && !symbols && enabled("spell")
+  val base=question(model,predict)
+  val now=job?.prediction(base)?:base
   if(now==ask){if(fresh)tips?.let(::lay);return}
   ask=now
   if(now.empty){queued.set(null);lay(Tips(now));return}
@@ -2013,7 +2391,7 @@ class Board:InputMethodService(){
    val k=v.tag.toString().first()
    val word=t.tips[k].orEmpty();val phrase=t.longer[k].orEmpty()
    // Trên phím chỉ nối thành cụm khi còn chỗ.
-   v.prediction=if(place==1 || place<0)"" else if(phrase!=word && hints?.fits(v,phrase,spare)==true)phrase else word
+   v.prediction=if((place==1 && translation==null) || place<0)"" else if(phrase!=word && hints?.fits(v,phrase,spare)==true)phrase else word
   }
   var alternative:String?=null
   val preview=if(t.ask.empty || raw.isEmpty() || direct || secureField || !fresh)"" else {
@@ -2022,7 +2400,7 @@ class Board:InputMethodService(){
    val after=result.alternative?:result.phrase?.second?:result.word
    after.takeIf{it!=shown && it.length<=24}.orEmpty()
   }
-  for(v in spaces)v.prediction=if(place==1 || place<0)"" else preview
+  for(v in spaces)v.prediction=if((place==1 && translation==null) || place<0)"" else preview
   words=(listOfNotNull(alternative?.let{it to false})+t.words).distinctBy{it.first.lowercase()}.map{(w,main)->Clip(w,w,Clip.Kind.WORD,if(main)1L else 0L)}
   // Gọi sau mỗi phím nên chỉ vẽ lại thanh khi nó phụ thuộc vào chữ đang gõ.
   if(place>0 || inlineViews.isNotEmpty())showClips()
@@ -2077,16 +2455,29 @@ class Board:InputMethodService(){
   val said=context()+listOf(shown).filter{it.isNotEmpty()}
   return if(said.isEmpty())emptyList() else WordIcons.find(said,shown.isEmpty()).filter{EmojiData.glyphCheck?.invoke(it)!=false}
  }
+ /** Emoji đang bày trên thanh khi từ gợi ý nằm trên phím. Giữ nguyên trong lúc gõ từ kế tiếp để thanh không nhấp nháy. */
+ private var perched=emptyList<String>()
+ /** Vừa chạm một emoji: các emoji đứng yên để chạm thêm, tới khi gõ tiếp. */
+ private var stay=false
+ private fun perch(){
+  if(place>0 || stay)return
+  val now=if(coach!=null)emptyList() else icons()
+  if(now==perched || now.isEmpty() && raw.isNotEmpty() && writing)return
+  perched=now;showClips()
+ }
+ /** Chèn ngay tại con trỏ. Dấu cách đã gõ được giữ nguyên, chưa có thì thêm để emoji không dính vào chữ. */
  private fun addIcon(icon:String){
   end()
   val conn=ic?:return
-  val gap=conn.getTextBeforeCursor(1,0)?.lastOrNull()?.isWhitespace()==false
+  val gap=conn.getTextBeforeCursor(12,0)?.toString().orEmpty().let{it.isNotEmpty() && !it.last().isWhitespace() && perched.none(it::endsWith)}
+  if(place>0 && !stay)perched=icons()
+  stay=true
   conn.commitText((if(gap)" " else "")+icon,1)
   undo=null;next=false;resetWords();lastSpace=0;toolbar()
  }
  /** Dải từ gợi ý. Hai từ đầu giữ chỗ quen thuộc, emoji đứng sau đó để không phải kéo mới thấy. */
  private fun strip():List<Clip>{
-  val icons=if(fresh)icons().map{Clip(it,it,Clip.Kind.ICON,0L)} else emptyList()
+  val icons=(if(stay)perched else if(fresh)icons() else emptyList()).map{Clip(it,it,Clip.Kind.ICON,0L)}
   val tone=if(bareLine)listOf(Clip("Thêm dấu","Thêm dấu",Clip.Kind.TONE,1L)) else emptyList()
   val places=if(inStrip)tails.filter{it.kind!='k'}.map{Clip(it.add,it.label,Clip.Kind.ADDRESS,0L)} else emptyList()
   // Gõ đúng chữ tắt thì nội dung của nó đứng đầu.
@@ -2264,11 +2655,12 @@ class Board:InputMethodService(){
  }
  private fun toolbar(){
   if(!::bar.isInitialized || panelOpen)return
+  translation?.let{translationBar(it);return}
   suggest()
   if(bar.childCount>0)bar.removeAllViews()
   val inline=!manualTools && raw.isEmpty() && inlineViews.isNotEmpty() && enabled("inline")
   // Ô còn trống mà trình quản lý mật khẩu có gợi ý thì nhường chỗ cho nó.
-  val smiling=!manualTools && offering && !(inline && near.isNullOrBlank() && faces.isEmpty() && total.isEmpty() && forgetting.isEmpty())
+  val smiling=!manualTools && !shelfPinned && offering && !(inline && near.isNullOrBlank() && faces.isEmpty() && total.isEmpty() && forgetting.isEmpty())
   if(manualTools || inline || smiling)closing?.clear()
   bar.visibility=if(manualTools || inline || smiling)View.VISIBLE else View.GONE
   if(!manualTools && !inline && !smiling)return
@@ -2327,6 +2719,13 @@ class Board:InputMethodService(){
    val tools=when{
     secureField->if(picker)listOf("◀","⌨","▶") else listOf("◀","▶")
     else->InputPolicy.tools(pinned,!direct,picker,more)
+   }
+   if(canTranslate() && !more){
+    val translate=ImageButton(this).apply{
+     setImageResource(R.drawable.g_translate);setColorFilter(skin.ink);setBackgroundColor(0)
+     contentDescription="Dịch trên bàn phím";setOnClickListener{startTranslation()}
+    }
+    bar.addView(translate,LinearLayout.LayoutParams(0,-1,1f))
    }
    for(k in tools)key(bar,k,if(k=="⋯").545f else 1f,true)
    key(bar,"×",.6f,true,choose={toggleTools()})
@@ -2499,7 +2898,6 @@ class Board:InputMethodService(){
        else->weight
       }
       key(l,token.substringBefore(":=").removeSuffix("key"),n*unit)
-      if(token.length>2 && token[0] in 'a'..'z' && token.startsWith(":=",1))(last() as KeyFace).lean=if(index==0).21f else -.21f
       made.cells.add(Triple(last(),right,n))
      }
     }
@@ -2529,7 +2927,7 @@ class Board:InputMethodService(){
    symbols->{line("` ~key \\ |key { | } € £ ¥ ₫");line("° • ○ ● □ | ■ ♡ ☆ § ©");line("2/2:=1.5 – — … « | » ¡ ¿ ⌫:=1.5")}
    else->{
     line("q w e r t | y u i o p")
-    line(if(skin.metal && !split)"a:=1.5 s d f g h j k l:=1.5" else "/ a s d f g | h j k l /")
+    line("/ a s d f g | h j k l /")
     line(when{
      split && enabled("doubleB",false)->"⇧:=1.5 z x c v b | b n m ⌫:=1.5"
      split->"⇧:=1.5 z x c v | b n m ⌫:=1.5"

@@ -21,11 +21,9 @@ class ClipController(private val ctx:Context,private val redraw:()->Unit){
  /** Người dùng vuốt gọi thanh lên: cho thấy cả đoạn cũ và đoạn đã đóng trước đó. */
  var called=false
   private set
- /** Gọi thanh lên bằng tay. Trả về false khi không có gì để dán. */
  fun summon():Boolean{
   if(!active || privateField)return false
   called=true;peek();extend(period)
-  if(shown.isEmpty()){called=false;expires=0L;handler.removeCallbacks(expire);return false}
   return true
  }
  /** Đang gõ chữ mới thì trả thanh cho từ gợi ý. */

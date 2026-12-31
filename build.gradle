@@ -3,13 +3,14 @@ android {
  namespace 'vn.labansung'
  compileSdk 36
  defaultConfig {
+    if (project.hasProperty('arm64Test')) ndk { abiFilters 'arm64-v8a' }
     def preview = project.hasProperty('previewIme')
     if (project.hasProperty('dynamicTest')) applicationIdSuffix '.dynamic'
     else if (project.hasProperty('sideTest')) applicationIdSuffix '.trial'
     else if (preview) applicationIdSuffix '.preview'
     manifestPlaceholders = [imeName: project.hasProperty('dynamicTest') ? 'Zenboard Dynamic' : project.hasProperty('sideTest') ? 'Zenboard Test' : 'Zenboard']
  }
- defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 57; versionName '0.9.18' }
+ defaultConfig { applicationId 'vn.labansung'; minSdk 30; targetSdk 36; versionCode 63; versionName '0.9.24' }
  // Mọi bản cài được đều ký bằng một khóa phát hành, đọc từ biến môi trường ngoài mã nguồn.
  signingConfigs {
     if (System.getenv('ZEN_STORE')) {
@@ -23,6 +24,7 @@ android {
  }
  // Mô hình để nguyên không nén, bộ nghe đọc thẳng trong APK.
  androidResources { noCompress 'tzf', 'onnx' }
+ if (project.hasProperty('arm64Test')) packaging { jniLibs { useLegacyPackaging = true } }
  sourceSets { main { assets.srcDirs 'src/main/assets', 'build/giong' } }
  buildTypes {
     debug { signingConfig System.getenv('ZEN_STORE') ? signingConfigs.production : null }
@@ -32,7 +34,8 @@ android {
     }
  }
 }
-dependencies { implementation 'androidx.autofill:autofill:1.1.0' }
+dependencies { implementation 'com.google.mlkit:translate:17.0.3'
+ implementation 'androidx.autofill:autofill:1.1.0' }
 
 // Mô hình tiếng Việt của tinyasr (Apache 2.0) quá nặng để cất trong kho mã, tải về một lần rồi kiểm SHA-256.
 tasks.register('moHinhGiong') {

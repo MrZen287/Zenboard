@@ -434,6 +434,51 @@ class TestViet {
   same("quick random",broke,null);
  }
  public static void main(String[] args)throws Exception{
+  var draft=new TranslationDraft();
+  draft.commit(List.of(new DraftPart("Xin chào","Hello",false)));
+  draft.mirror("Hello my friend");
+  checkPolicy(draft.getText().equals("Xin chào my friend"),"direct English stays literal");
+  draft.mirror("Hello my");
+  checkPolicy(draft.getText().equals("Xin chào my"),"delete direct suffix");
+  draft.mirror("Hell my");
+  checkPolicy(draft.getText().equals("Xin chào my"),"partial word still paired");
+  draft.mirror("my");
+  checkPolicy(draft.getText().equals("my"),"remove entire translated word");
+  draft.reset();
+  draft.commit(List.of(new DraftPart("Xin chào","Hello",false)));
+  draft.mirror("Hi");
+  draft.edit(" Việt Nam");
+  checkPolicy(draft.getPieces().get(0).getDirect() && draft.getPieces().get(0).getTarget().equals("Hi"),"keep manual correction");
+  draft.select(2,3);draft.edit("!");
+  checkPolicy(draft.getText().equals("Hi!Việt Nam"),"edit lower selection");
+  draft.reset();
+  checkPolicy(draft.getText().isEmpty() && draft.getCaret()==0,"clear after send");
+  var erase=new TranslationErase();
+  draft.edit("xin chào bạn");
+  checkPolicy(erase.show(draft,2)==2 && draft.getText().equals("xin chào bạn"),"preview keeps source");
+  erase.cancel();
+  checkPolicy(erase.getPreview()==null && draft.getText().equals("xin chào bạn"),"cancel source swipe");
+  checkPolicy(erase.cut(draft,2,100) && draft.getText().equals("xin "),"delete two words");
+  checkPolicy(erase.restore(draft,200) && draft.getText().equals("xin chào bạn"),"restore source words");
+  draft.select(4,8);
+  checkPolicy(erase.cut(draft,1,300) && draft.getText().equals("xin  bạn"),"delete source selection");
+  checkPolicy(!erase.restore(draft,5400),"expire source undo");
+  draft.reset();draft.commit(List.of(new DraftPart("xin chào","hello",false),new DraftPart(" dear"," dear",true)));
+  draft.select(draft.getText().length(),draft.getText().length());
+  checkPolicy(erase.cut(draft,2,6000) && erase.restore(draft,6100) && draft.getPieces().get(1).getDirect(),"restore locked portion");
+  draft.commit(List.of(new DraftPart("Xin chào. Bạn khỏe không?", "Xin chào. Bạn khỏe không?",false),new DraftPart(" Alex"," Alex",true)));
+  draft.select(5,5);
+  var switched=draft.forNewPair();
+  checkPolicy(switched.getText().equals(draft.getText()) && switched.getCaret()==5,"keep both sentences and source caret");
+  checkPolicy(switched.getPieces().get(0).getTarget().isEmpty() && !draft.getPieces().get(0).getTarget().isEmpty(),"invalidate cached translation only in new pair");
+  checkPolicy(switched.getPieces().get(1).getTarget().equals(" Alex"),"pair change preserves typed suffix");
+  checkPolicy(OfflineTranslationKt.addedTranslation("", "Hello").equals("Hello"),"first translated word");
+  checkPolicy(OfflineTranslationKt.addedTranslation("Hi", "Hello there").equals("there"),"revised prefix");
+  checkPolicy(OfflineTranslationKt.addedTranslation("I work", "I still work").equals("still"),"inserted word");
+  checkPolicy(OfflineTranslationKt.addedTranslation("Hi, Alex!", "Hello Alex.").isEmpty(),"quiet corrections");
+  checkPolicy(OfflineTranslationKt.addedTranslation("Hi Alex", "Hi").isEmpty(),"quiet deletion");
+  checkPolicy(OfflineTranslationKt.addedTranslation("Good morning", "Good morning my friend").equals("my friend"),"two words");
+  checkPolicy(OfflineTranslationKt.addedTranslation("你好", "你好世界").equals("世界"),"no spaces");
   if(args.length>0 && args[0].equals("bench")){bench();return;}
   test(new Options(),"tieengs=tiếng Vieetj=Việt dduwowngf=đường dduowngf=đường ddawng=đăng Tooi=Tôi tieesng=tiếng nguowif=người muoons=muốn quaans=quấn gif=gì giaos=giáo hoaf=hòa thuys=thúy tuyeets=tuyết quyeens=quyến thuwowng=thương huowngs=hướng nguyeenx=nguyễn quowr=quở buowir=bưởi tuooir=tuổi laaps=lấp eu=eu vieetj=việt windows=windows password=password facebook=facebook as=á is=í of=ò ddoongj=động ddooif=đồi nguwowif=người");
   test(new Options(),"dduowcj=được vieets=viết mucj=mục toans=toán thuaanj=thuận ddaauf=đầu quoocs=quốc nos=nó dduwa=đưa cos=có nhuwngx=những ddieenj=điện suwar=sửa nghieeng=nghiêng ngoaif=ngoài thuaanx=thuẫn huowng=hương tieengs=tiếng");
@@ -809,7 +854,7 @@ class TestViet {
   // Emoji theo từ: {các từ cuối câu, đã gõ xong chữ cuối chưa, emoji đầu}.
   for(String x:"sinh nhật|0|🎂;chúc mừng sinh nhật|0|🎂;cà phê|0|☕;uống cà phê|1|☕;buồn|0|😢;cảm ơn|1|🙏;Sinh Nhật|1|🎂;hoa|0|-;hoa|1|🌹;hòa|1|-;mua|1|-;mưa|0|🌧️;ma|0|-;ma|1|-;mà|1|-;sinh|1|-;nhật|1|-;tau hoa|0|-;tàu hoả|1|🚆;gia đình|1|👨‍👩‍👧;việt nam|1|🇻🇳;không đồng ý|1|👎;anh em buồn ngủ|1|🥱;xe|1|-".split(";")){
    String[] t=x.split("\\|");n++;var got=WordIcons.INSTANCE.find(Arrays.asList(t[0].split(" ")),t[1].equals("1"));if(!(got.isEmpty()?"-":got.get(0)).equals(t[2])){fail++;System.out.println("icon "+x+" "+got);}}
-  n++;if(WordIcons.INSTANCE.getSize()<120 || WordIcons.INSTANCE.getSize()>200){fail++;System.out.println("icon count "+WordIcons.INSTANCE.getSize());}
+  n++;if(WordIcons.INSTANCE.getSize()<120 || WordIcons.INSTANCE.getSize()>600){fail++;System.out.println("icon count "+WordIcons.INSTANCE.getSize());}
   for(var e:WordIcons.INSTANCE.all().entrySet()){n++;if(e.getValue().size()!=2){fail++;System.out.println("icon pair "+e);}}
   // Câu đang gõ và lúc nên mời thêm dấu.
   for(String[] t:new String[][]{{"Chào em. toi nay di ","toi nay di "},{"toi nay di","toi nay di"},{"gia 1.500 dong","gia 1.500 dong"},{"di khong?","di khong?"},{"di khong? ",""},{"a\nmai di hoc","mai di hoc"},{"  mai di","mai di"},{"thôi... mai di","mai di"}}){

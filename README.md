@@ -1,4 +1,6 @@
-# Zenboard 0.9.18
+# Zenboard 0.9.24
+
+Chạm biểu tượng Dịch bên trái thanh dán để tải gói Việt – Anh lần đầu. Trong Dịch trên bàn phím, chọn ngôn ngữ nhập và đích, tải hoặc xóa gói. Chạm VI–EN để đảo chiều và dịch lại toàn bộ câu gốc. Chữ đã sửa trực tiếp ở trên được giữ nguyên. Giữ VI–EN để chọn các gói đã tải. Chạm dòng dưới để sửa câu gốc. Chữ gõ trực tiếp ở ô trên được giữ nguyên và hiện màu xanh ở dưới. Giữ trên thanh để chọn, sao chép hoặc dán và dịch. Kéo phím xóa sang trái để chọn số từ cần xóa, kéo về để hủy. Khi bật cử chỉ, vuốt trái trên phím chữ để xóa một từ, vuốt phải trong 5 giây để khôi phục. Nội dung được dịch trên máy bằng Google ML Kit.
 
 Trong Giới thiệu, nhấn Kiểm tra cập nhật để so sánh với bản phát hành ổn định trên GitHub. Chỉ khi bấm nút, Zenboard mới truy vấn API công khai. GitHub nhận địa chỉ IP và thông tin yêu cầu mạng, không nhận văn bản đã gõ. Nếu có bản mới, nút tải mở trình duyệt. Kiểm tra và cài đặt là hai thao tác riêng.
 
@@ -7,11 +9,11 @@ Mở Âm thanh và rung để bật âm thanh, chọn một trong 14 bộ âm (c
 
 Giao diện → Kính lỏng có Crystal, Frosted, Obsidian. Điều chỉnh độ mờ, khúc xạ, ánh viền, độ đàn hồi và độ trong. Dynamic dùng màu biểu tượng ứng dụng. Tự giảm hiệu ứng khi tiết kiệm pin.
 
-Trong Bố cục, bật chọn chữ bằng cách giữ Space, kéo thả chữ, nới phím hay gõ nhầm, hoặc bật bố cục riêng từng ứng dụng. Trong Chỉnh cỡ, bấm Kiểu để chuyển bố cục của ứng dụng. Trong Mẫu câu, nhấn giữ một mẫu để ghim lên đầu khi mở lại ở ứng dụng đó.
+Trong Bố cục, kéo thả chữ, nới phím hay gõ nhầm, hoặc bật bố cục riêng từng ứng dụng. Trong Chỉnh cỡ, bấm Kiểu để chuyển bố cục của ứng dụng. Trong Mẫu câu, nhấn giữ một mẫu để ghim lên đầu khi mở lại ở ứng dụng đó.
 
 Chỉnh văn bản → Rà lỗi cho phép sửa nhiều lỗi đã biết. Dùng Thêm dấu để sửa câu trộn chữ Telex và không dấu. Nhấn xóa ngay để hoàn tác.
 
-Bật Bố cục → Cụm số 3 × 4 rồi chạm !#. Phím 1234 chuyển qua lại giữa hai bố cục. ABC trở về chữ.
+Bật Bố cục → Cụm số 3 × 4 rồi chạm 1#. Phím 1234 chuyển qua lại giữa hai bố cục. ABC trở về chữ.
 
 Ghi phím báo lỗi mặc định tắt. Chỉ theo dõi bộ nhớ tạm khi bàn phím hiện ở ô thông thường.
 
@@ -23,7 +25,7 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 
 ## Thao tác nhanh
 
-- Chạm !# hoặc ABC để đổi bảng phím. Giữ 420 ms để nhập giọng nói. Lần đầu cần cấp quyền mic. Zenboard nghe và chép tiếng Việt ngay trên máy, không cần mạng; chạm nút phía trên micro để đổi sang bộ nghe của điện thoại.
+- Chạm 1# để mở số và ký hiệu, giữ 420 ms để nói. Ở trang ký hiệu, chạm ABC để về chữ, giữ ABC để nói. Trong ô mật khẩu, chạm 1# mở luôn ký hiệu. Lần đầu cần cấp quyền mic. Zenboard nghe và chép tiếng Việt ngay trên máy, không cần mạng; chạm nút phía trên micro để đổi sang bộ nghe của điện thoại.
 - Giữ dấu phẩy để mở tiện ích. Chỉnh thứ tự tối đa bốn nút trong trang Thanh công cụ. Rà lỗi nằm trong Chỉnh văn bản và Báo lỗi gõ nằm trong Cài đặt.
 - Vuốt lên phím có từ gợi ý để chọn: từ dính theo ngón tay, rung nhẹ và sáng lên khi đủ ngưỡng, nhấc tay thì chữ bay thẳng lên và mờ dần trong 340 ms. Kéo xuống lại để hủy.
 - Gõ mặt cười như :)), :v, :(, <3 thì thanh công cụ hiện vài emoji. Chạm lần đầu để thay mặt cười, chạm tiếp để thêm. Gõ phím khác thì thanh tự ẩn. Tắt trong Thanh công cụ.
@@ -35,7 +37,7 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 - Email và trang web bạn gõ trọn được nhớ trên máy, lần sau gõ vài chữ đầu là hiện lại. Giữ gợi ý để quên.
 - Nhập số điện thoại, địa chỉ nhà và dòng hay dùng trong Cài đặt, trang Mẫu câu. Gõ ba ký tự đầu, không cần dấu, thì hiện nguyên dòng. Ô điện thoại còn trống thì mời sẵn số.
 - Đặt chữ tắt cho số tài khoản hay đoạn dài trong trang Gõ tắt, mục Chữ tắt chỉ gợi ý. Gõ đúng chữ tắt thì nội dung hiện ra, chạm mới thay.
-- Ẩn hàng số trong Bố cục, mục Hàng số. Khi ẩn: giữ phím q đến p để gõ 1 đến 0, khi bật cử chỉ thì vuốt trái từ dấu chấm để mở emoji, trang !# vẫn có hàng số. Gõ VNI thì hàng số luôn hiện.
+- Ẩn hàng số trong Bố cục, mục Hàng số. Khi ẩn: giữ phím q đến p để gõ 1 đến 0, khi bật cử chỉ thì vuốt trái từ dấu chấm để mở emoji, trang 1# vẫn có hàng số. Gõ VNI thì hàng số luôn hiện.
 - Trong Bố cục, mục Một tay, có thể dồn bàn phím về bên trái hoặc bên phải khi dùng màn hẹp. Màn rộng vẫn dùng bố cục đầy đủ hoặc chia đôi như trước.
 - Trong bảng emoji, nút 🔍 mở các từ khóa tiếng Việt như cười, buồn, cảm ơn, đồng ý, cà phê, hoa, quà… Chạm từ khóa để lọc emoji, không cần gõ.
 - Vuốt phím xóa sang trái rồi nhấc tay để xóa theo từ, viên chữ trên phím cho biết sẽ xóa mấy từ. Kéo về điểm bắt đầu để hủy.
@@ -45,15 +47,15 @@ Vào Giao diện → Samsung, tắt ảnh nền và bật Dynamic. Màu được
 
 Lần đầu cài đặt, sau khi chọn Zenboard làm bàn phím, trang cài đặt hiện hướng dẫn 5 bước có hình động: vuốt phím, emoji, giọng nói, bộ nhớ tạm, ẩn hiện thanh công cụ. Xem lại tại mục Hướng dẫn sử dụng. Máy cập nhật từ bản cũ không tự hiện. Mã nằm trong Guide.kt.
 
-Cài bản 0.7.10. Vuốt hàng số sang trái để mở icon, vuốt phải ở bất kỳ đâu để quay lại. Mở Zenboard, chọn Bật bàn phím, bật Zenboard, quay lại chọn bàn phím và thử trong ô nhập. Giữ dấu phẩy 420 ms để mở hoặc đóng tiện ích. Thanh dán tự trượt lên trong 60 giây sau khi sao chép, mỗi nội dung một viên: chạm để dán, giữ để xem thêm chữ, kéo ngang để xem thêm nội dung, vuốt lên để bỏ, × để xóa khỏi thanh (lịch sử không đổi). Nút ⌨ mở bộ chọn để chuyển về Samsung Keyboard. Nút ▣ dán nội dung, Chỉnh văn bản → Rà lỗi kiểm tra tối đa 512 ký tự trước con trỏ, giới hạn 40 từ lạ. Bấm gợi ý để sửa từng từ. Tránh dùng rà lỗi trên văn bản có định dạng vì đoạn từ vị trí sửa đến con trỏ có thể mất định dạng. Phím xóa ngay sau khi sửa tự động sẽ hoàn tác. Không lưu câu đã gõ. Khi bật “Học từ và cặp từ thường gõ” (mặc định bật), chỉ số lần dùng của từ và cặp từ được lưu, mã hóa trên thiết bị; ô mật khẩu và ô yêu cầu không cá nhân hóa không được học. Có nút xóa trong cài đặt. Email, trang web và số điện thoại đã học, cùng mẫu câu và thông tin hay dùng, cũng được mã hóa trên thiết bị. Số điện thoại chỉ được học trong ô điện thoại, từ lần gõ thứ hai. Bảng gõ tắt được lưu cục bộ. Lịch sử sao chép trên thiết bị mặc định tắt.
+Cài bản 0.7.10. Vuốt hàng số sang trái để mở icon, vuốt phải ở bất kỳ đâu để quay lại. Mở Zenboard, chọn Bật bàn phím, bật Zenboard, quay lại chọn bàn phím và thử trong ô nhập. Giữ dấu phẩy 420 ms để mở hoặc đóng tiện ích. Thanh Dịch và bộ nhớ tạm mặc định ẩn. Vuốt lên từ hàng số hoặc hàng Q–P khi ẩn số để giữ thanh cho tới khi vuốt xuống, kể cả sau khi đổi ứng dụng. Mỗi nội dung một viên, chạm để dán, giữ để xem thêm chữ, kéo ngang để xem thêm nội dung, vuốt lên để bỏ, vuốt xuống để ẩn thanh (lịch sử không đổi). Nút ⌨ mở bộ chọn để chuyển về Samsung Keyboard. Nút ▣ dán nội dung, Chỉnh văn bản → Rà lỗi kiểm tra tối đa 512 ký tự trước con trỏ, giới hạn 40 từ lạ. Bấm gợi ý để sửa từng từ. Tránh dùng rà lỗi trên văn bản có định dạng vì đoạn từ vị trí sửa đến con trỏ có thể mất định dạng. Phím xóa ngay sau khi sửa tự động sẽ hoàn tác. Không lưu câu đã gõ. Khi bật “Học từ và cặp từ thường gõ” (mặc định bật), chỉ số lần dùng của từ và cặp từ được lưu, mã hóa trên thiết bị; ô mật khẩu và ô yêu cầu không cá nhân hóa không được học. Có nút xóa trong cài đặt. Email, trang web và số điện thoại đã học, cùng mẫu câu và thông tin hay dùng, cũng được mã hóa trên thiết bị. Số điện thoại chỉ được học trong ô điện thoại, từ lần gõ thứ hai. Bảng gõ tắt được lưu cục bộ. Lịch sử sao chép trên thiết bị mặc định tắt.
 
 ## Kiểu gõ và sửa lỗi
 
-Chạm từng dòng trong cài đặt để chuyển kiểu gõ và mức sửa. Telex đầy đủ dùng w độc lập cho ư. Telex đơn giản dùng uw. Chọn VNI thì hàng số thêm dấu (1 đến 5 thanh, 6 mũ, 7 móc, 8 trăng, 9 đ, 0 bỏ thanh), gõ trùng số để lấy lại chữ số. Khi nhận ra tiếng Anh thì gợi ý từ tiếng Anh. Có tùy chọn cc/ch, gg/gi, kk/kh, nn/ng, qq/qu, pp/ph, tt/th, uu/ươ, phụ âm nhanh đầu và cuối, vị trí dấu cũ hoặc mới. Kiểm tra dạng âm tiết, gợi ý dấu, phím lân cận, thiếu, thừa, đảo chữ và một số cặp phụ âm. Tự sửa mặc định dùng danh sách lỗi phổ biến. Mở rộng lấy thêm ứng viên từ điển và có thể sửa sai tên riêng. Gõ tắt bật riêng với tự sửa. Tắt hoặc bật chuyển động tại “Hiệu ứng phím và từ bay khi vuốt”. Vuốt lên phím chữ có gợi ý để hoàn thành từ hoặc vuốt lên phím cách để nhận gợi ý sửa. Giữ phím cách để chuyển Telex, VNI và English.
+Chạm từng dòng trong cài đặt để chuyển kiểu gõ và mức sửa. Telex đầy đủ dùng w độc lập cho ư. Telex đơn giản dùng uw. Chọn VNI thì hàng số thêm dấu (1 đến 5 thanh, 6 mũ, 7 móc, 8 trăng, 9 đ, 0 bỏ thanh), gõ trùng số để lấy lại chữ số. Khi nhận ra tiếng Anh thì gợi ý từ tiếng Anh. Có tùy chọn cc/ch, gg/gi, kk/kh, nn/ng, qq/qu, pp/ph, tt/th, uu/ươ, phụ âm nhanh đầu và cuối, vị trí dấu cũ hoặc mới. Kiểm tra dạng âm tiết, gợi ý dấu, phím lân cận, thiếu, thừa, đảo chữ và một số cặp phụ âm. Tự sửa mặc định dùng danh sách lỗi phổ biến. Mở rộng lấy thêm ứng viên từ điển và có thể sửa sai tên riêng. Gõ tắt bật riêng với tự sửa. Tắt hoặc bật chuyển động tại “Hiệu ứng phím và từ bay khi vuốt”. Vuốt lên phím chữ có gợi ý để hoàn thành từ hoặc vuốt lên phím cách để nhận gợi ý sửa. Tắt trackpad để giữ phím cách chuyển Telex, VNI và English.
 
 ## Màn hình gập
 
-Chế độ tự động dùng chiều rộng từ 600 dp để chia đôi. Chỉnh riêng chiều cao cho màn rộng và hẹp. Bật hoặc tắt phím B bên trái. Vuốt Space để di chuyển con trỏ. Giữ xóa để lặp hoặc vuốt xóa sang trái. Giao diện theo chế độ sáng/tối hệ thống.
+Chế độ tự động dùng chiều rộng từ 600 dp để chia đôi. Chỉnh riêng chiều cao cho màn rộng và hẹp. Bật hoặc tắt phím B bên trái. Vuốt ngang Space để di chuyển theo từ, giữ 420 ms rồi kéo theo hai chiều để di chuyển con trỏ. Giữ xóa để lặp hoặc vuốt xóa sang trái. Giao diện theo chế độ sáng/tối hệ thống.
 
 ## Giao diện
 
@@ -61,7 +63,7 @@ Ba bộ: Samsung, Berry (luôn tối, giữ phím chữ để gõ ký hiệu ph�
 
 ## Kiểm chứng và giới hạn
 
-Kiểm tra JVM hiện có 19.152 ca gõ, sửa, gợi ý, chỗ chạm và lượt rà toàn bộ từ điển. Đã thử trên emulator Android 15 và máy thật Galaxy Z Fold7 (Android 17, bản 0.7.3): gõ Telex/VNI, sửa lỗi, hoàn tác, gập/mở, Chrome, Shopee, ẩn hàng số và dải điều hướng. Chưa xác nhận trên mọi ứng dụng soạn thảo; với ứng dụng không nhận composing text, bàn phím chốt phần đã gõ rồi chuyển sang nhập thẳng để không mất chữ. Bộ đo `benchViet` trên 85 câu viết tay (682 lượt đoán từ kế, 678 lượt hoàn thành từ) là phép đo mô phỏng trên máy tính, chưa đo trên điện thoại thật. Tự sửa xét phím chạm nhầm, quên dấu cách, cụm hay viết sai và hai từ đứng trước; bấm xóa ngay để hoàn tác. Gợi ý xét hai từ đứng trước. Chưa có dịch hay Galaxy AI.
+Kiểm tra JVM hiện có 19.152 ca gõ, sửa, gợi ý, chỗ chạm và lượt rà toàn bộ từ điển. Đã thử trên emulator Android 15 và máy thật Galaxy Z Fold7 (Android 17, bản 0.7.3): gõ Telex/VNI, sửa lỗi, hoàn tác, gập/mở, Chrome, Shopee, ẩn hàng số và dải điều hướng. Chưa xác nhận trên mọi ứng dụng soạn thảo; với ứng dụng không nhận composing text, bàn phím chốt phần đã gõ rồi chuyển sang nhập thẳng để không mất chữ. Bộ đo `benchViet` trên 85 câu viết tay (682 lượt đoán từ kế, 678 lượt hoàn thành từ) là phép đo mô phỏng trên máy tính, chưa đo trên điện thoại thật. Tự sửa xét phím chạm nhầm, quên dấu cách, cụm hay viết sai và hai từ đứng trước; bấm xóa ngay để hoàn tác. Gợi ý xét hai từ đứng trước.
 
 ## Build
 

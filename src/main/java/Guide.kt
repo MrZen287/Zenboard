@@ -146,7 +146,7 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
    Lesson("Gọi điện và làm toán",listOf("Vừa chép số điện thoại thì có nút gọi, email thì có nút soạn thư","Gõ phép tính là hiện kết quả, chạm để chèn"),
     listOf(0,3300),listOf(1900,5700),7600,"Chạm nút tròn là gọi luôn."){t->
     if(t<3300){
-     chip="0912 345 678";phone=true;shelf=ramp(t,500,800)*(1-ramp(t,2850,3100));poke(26*u,shelfY,1900,t)
+     chip="0912 345 678";phone=true;shelf=ramp(t,500,800)*(1-ramp(t,2850,3100));poke(68*u,shelfY,1900,t)
      if(t in 2050..2950)heard="Đang gọi…"
     }else{
      text="25*4".take(((t-3500)/320).coerceIn(0,4))+(if(t>6000)"=100" else "")
@@ -168,14 +168,14 @@ class Guide(private val look:Look,start:Int,private val closed:(Boolean)->Unit){
      touchAt(cellX(1),cellY(1),t,4250,5050,way*wide,0f)
     }
    },
-   Lesson("Gõ bằng giọng nói",listOf("Giữ phím !# có hình micro rồi nói, chữ tự hiện ra","Nói “dấu chấm”, “dấu phẩy”, “xuống dòng” để thêm dấu","Chạm ABC để về bàn phím"),
-    listOf(0,4200,5900),listOf(3000,5400,6300),7600,"Lần đầu máy sẽ hỏi quyền micro. Cho phép rồi giữ !# lần nữa để nói."){t->
+   Lesson("Gõ bằng giọng nói",listOf("Nhấn giữ phím 1# có hình micro rồi nói, chữ tự hiện ra","Nói “dấu chấm”, “dấu phẩy”, “xuống dòng” để thêm dấu","Chạm ABC để về bàn phím"),
+    listOf(0,4200,5900),listOf(3000,5400,6300),7600,"Lần đầu máy sẽ hỏi quyền micro. Cho phép rồi nhấn giữ 1# lần nữa để nói. Chạm 1# để mở số và ký hiệu."){t->
     val said="Chiều nay họp lúc ba giờ".split(' ')
     text=said.take(((t-2100)/300).coerceIn(0,said.size)).joinToString(" ")+(if(t>5000)"." else "")
     page=GuideStage.VOICE;open=ramp(t,1300,1550)*(1-ramp(t,6500,6750))
     voice=if(t in 2000..3900 || t in 4500..5000).5f+.5f*sin(t/90f) else 0f
     heard=if(t in 4500..5600)"“dấu chấm”" else ""
-    hold("!#1",t,450,1300)
+    hold("!#1",t,650,1100)
     poke(abcX,abcY,6350,t)
    },
    Lesson(CLIP,listOf("Vừa sao chép xong, nội dung hiện ngay trên bàn phím. Chạm để dán","Giữ dấu phẩy rồi chạm nút Bộ nhớ tạm để dán lại những lần sao chép trước"),
@@ -260,7 +260,7 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
  fun cellY(i:Int)=top+boardH*(i+.5f)/LINES
  val abcX get()=wide*.14f
  val abcY get()=height-26*u
- val chipX get()=72*u
+ val chipX get()=114*u
  fun toolX(i:Int)=strip.getChildAt(i).let{(it.left+it.right)/2f}
  private val card get()=RectF(0f,0f,(wide-30*u)/2,(boardH-30*u)/2)
  fun cardX(i:Int)=10*u+card.width()/2+i*(card.width()+10*u)
@@ -367,6 +367,14 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
   c.drawText(s,x,middle(label,y),label)
  }
  private fun pane(c:Canvas,l:Float,t:Float,r:Float,b:Float,round:Float,color:Int){brush.style=Paint.Style.FILL;brush.color=color;box.set(l,t,r,b);c.drawRoundRect(box,round,round,brush)}
+ /** Biểu tượng bộ nhớ tạm đứng yên ở đầu thanh dán, như thanh thật. */
+ private fun board(c:Canvas,x:Float,y:Float){
+  brush.style=Paint.Style.STROKE;brush.strokeWidth=1.5f*u;brush.color=skin.ink
+  c.drawRoundRect(x-5.5f*u,y-6.2f*u,x+5.5f*u,y+7.2f*u,1.8f*u,1.8f*u,brush)
+  brush.style=Paint.Style.FILL;brush.color=skin.shelf;c.drawRect(x-3.4f*u,y-8.5f*u,x+3.4f*u,y-4.4f*u,brush)
+  brush.style=Paint.Style.STROKE;brush.color=skin.ink;c.drawRoundRect(x-3.4f*u,y-8.2f*u,x+3.4f*u,y-4.6f*u,1.2f*u,1.2f*u,brush)
+  c.drawLine(x-2.6f*u,y-.3f*u,x+2.6f*u,y-.3f*u,brush);c.drawLine(x-2.6f*u,y+3f*u,x+u,y+3f*u,brush);brush.style=Paint.Style.FILL
+ }
  private fun drawText(c:Canvas){
   val x=16*u;val y=TEXT*u
   if(text.isEmpty())write(c,"Nhập tin nhắn",x+4*u,y,17*u,look.soft,Paint.Align.LEFT)
@@ -378,8 +386,9 @@ class GuideStage(private val look:Look,private val onLine:(Int)->Unit):FrameLayo
    c.save();c.translate(0f,SHELF*u*(1-shelf))
    pane(c,0f,top-SHELF*u,wide,top+4*u,0f,skin.shelf)
    label.textSize=14.5f*u;label.typeface=Look.MEDIUM
-   val w=label.measureText(chip)+26*u;val x0=if(phone)48*u else 9*u
-   if(phone){brush.style=Paint.Style.FILL;brush.color=0xff1fa463.toInt();c.drawCircle(26*u,shelfY,16*u,brush);handset(c,26*u,shelfY)}
+   val w=label.measureText(chip)+26*u;val fixed=!chip.startsWith("=");val x0=(if(phone)48*u else 9*u)+if(fixed)42*u else 0f
+   if(fixed)board(c,24*u,shelfY)
+   if(phone){brush.style=Paint.Style.FILL;brush.color=0xff1fa463.toInt();c.drawCircle(68*u,shelfY,16*u,brush);handset(c,68*u,shelfY)}
    pane(c,x0,shelfY-16*u,x0+w,shelfY+16*u,16*u,if(skin.dark)0xff393a40.toInt() else -1)
    write(c,chip,x0+w/2,shelfY,14.5f*u,skin.ink,bold=true)
    write(c,"×",wide-24*u,shelfY,20*u,skin.ink)

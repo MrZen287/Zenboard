@@ -103,7 +103,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
  fun fits(key:KeyFace,phrase:String,keys:Collection<KeyFace>):Boolean{
   if(key.width==0 || key.parent==null || !key.isAttachedToWindow)return false
   val row=key.parent as View
-  val cx=row.left+key.left+key.width*(.5f+key.lean)
+  val cx=row.left+key.left+key.width*.5f
   var left=max(2*u,cx-57*u);var right=min(board.width-2*u,cx+57*u)
   gap(key)?.let{if(key.left<it.left)right=min(right,(row.left+it.left).toFloat()) else left=max(left,(row.left+it.right).toFloat())}
   for(k in keys)if(k!==key && k.parent===key.parent){
@@ -120,7 +120,7 @@ class HintLayer(private val board:ViewGroup):View(board.context){
    val space=t.key.tag=="Space"
    val size=if(space)minOf(16*u,rect.height()*.36f) else labelSize(rect.height())
    if(size!=t.size){t.size=size;t.sprite=null}
-   val cx=rect.exactCenterX()+rect.width()*t.key.lean
+   val cx=rect.exactCenterX()
    var left=max(2*u,cx-57*u);var right=min(board.width-2*u,cx+57*u)
    if(space){left=rect.left+10*u;right=rect.right-10*u}
    else for((k,_) in items){

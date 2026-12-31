@@ -1,3 +1,19 @@
+# Zenboard 0.9.24
+
+- Dịch ngoại tuyến với Google ML Kit. Tải gói ngôn ngữ khi dùng lần đầu hoặc quản lý gói trong Cài đặt. Đổi chiều dịch để dịch lại nội dung đang nhập.
+- Vuốt lên ở hàng số hoặc hàng Q–P khi ẩn số để mở thanh dịch và clipboard. Thanh vẫn hiện đến khi bạn vuốt xuống.
+- Vuốt ngang trên phím cách để di chuyển theo từ. Nhấn giữ để di chuyển con trỏ theo cả chiều ngang và dọc.
+- Bố cục Berry có phím A và L rộng bằng các phím khác. Chạm 1# để mở ký tự đặc biệt, giữ để dùng mic.
+- Bổ sung gợi ý emoji.
+
+# Zenboard 0.9.19 · mã 58
+
+- Phím !# có hình micro: chạm một lần là nói luôn, giữ là sang số và ký hiệu. Trong ô mật khẩu, chạm vẫn mở ký hiệu.
+- Đang gõ mà có từ hợp với emoji (vui quá, cà phê, xong rồi…) thì emoji hiện ngay phía trên bàn phím, kể cả khi từ gợi ý nằm trên phím. Bảng từ mở rộng lên gần 500 từ và cụm.
+- Chạm emoji là chèn đúng chỗ con trỏ, dấu cách phía trước giữ nguyên, các emoji đứng yên để chạm thêm. Gõ dấu cách rồi :)) không còn bị kéo sát vào chữ.
+- Thanh dán có biểu tượng bộ nhớ tạm đứng yên ở bên trái, chạm vào mở bảng đầy đủ.
+- Biểu tượng trong Cài đặt vẽ lại bằng nét mảnh, chỉ đen trắng, không còn ô màu. Lưới hiệu ứng và âm phím cũng thay emoji bằng hình nét cùng kiểu.
+
 # Zenboard 0.9.18 · mã 57
 
 - Kính lỏng vẽ lại từ đầu: nền là các dải lụa ánh sáng, mép phím kính bẻ cong nền phía sau, viền bắt sáng hai góc và ánh cầu vồng nhẹ. Crystal, Frosted và Obsidian đều có bảng màu mới, cả sáng lẫn tối.

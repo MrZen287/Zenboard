@@ -72,7 +72,6 @@ class KeyFace(ctx:Context,val symbolName:String,private val darkMode:Boolean):Te
  /** Phần mép trên không thuộc mặt phím (thanh kim loại), điểm ảnh. */
  var crown=0f
  /** Chữ lệch khỏi giữa phím bao nhiêu phần bề rộng, để thẳng cột ở phím nới rộng. */
- var lean=0f
  private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply{
   strokeJoin=Paint.Join.ROUND;strokeCap=Paint.Cap.ROUND
  }
@@ -158,8 +157,8 @@ class KeyFace(ctx:Context,val symbolName:String,private val darkMode:Boolean):Te
    val u=textSize*.041f
    // Chữ và micro đứng cạnh nhau, cả cụm nằm giữa phím.
    val beside=if(voice)u*22f else 0f
-   val moved=drop!=0f || lean!=0f || voice
-   if(moved){c.save();c.translate(width*lean-beside/2f,height*drop)}
+   val moved=drop!=0f || voice
+   if(moved){c.save();c.translate(-beside/2f,height*drop)}
    super.onDraw(c)
    if(moved)c.restore()
    if(voice){
